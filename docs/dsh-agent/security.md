@@ -72,8 +72,11 @@ this bridge.
 The integration keeps dsh's native extension model, including the plugin
 management UI, settings, inventory, official-package inventory, market
 surfaces, `hmr` live configuration reload, and the agent-facing
-`plugin_manager` tool. The managed profile patch therefore disables nothing and
-is removed (or left as `[]`) when it contains no user rows.
+`plugin_manager` tool. The managed profile patch disables only the Computer Use
+composition (`ui-cua` and the `cua-runtime` group): tscode v1 does not mount
+`computer_use`, and newer dsh web-app bundles enable its platform providers by
+default even though the fork runtime tarballs do not carry the signed native
+CUA helpers.
 
 `plugin-manager` and `tool-plugin-manager` must remain enabled: dsh 0.2.1 ships
 agent presets that mount `@deepseek-ai/dsh-plugin-manager/tools`, and disabling

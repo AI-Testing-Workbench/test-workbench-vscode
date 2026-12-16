@@ -4,6 +4,21 @@ This file records changes to the dsh Agent integration. Code changes follow the
 repository's `test-workbench_change` marker convention; this file is the
 human-readable counterpart.
 
+## 2026-12-16 — Disable Computer Use in the managed profile
+
+- dsh 0.3.0 moved CUA into the default web-app bundle (`cua.patch.yml`) and
+  added `@deepseek-ai/dsh-cua-windows` alongside `@deepseek-ai/dsh-cua-macos`.
+  Both providers require signed native helpers under `native/bin`, which the
+  fork's `tscode-runtime` tarballs do not stage (the fork's release-publish
+  workflow stages them from separate helper artifacts).
+- On Windows and macOS the provider row therefore failed activation during the
+  smoke test with `ENOENT ... dsh-cua-windows.exe` / `did not activate`.
+- The managed profile patch now disables `ui-cua` (withdrawing `cuaEnabled`) and
+  the `cua-runtime` group. This matches the v1 security scope, which does not
+  mount `computer_use`, and keeps the embedded window free of missing-helper
+  activation failures. Plugin management and agent presets remain enabled.
+- Updated `dshAgentProfile` unit tests and `docs/dsh-agent/security.md`.
+
 ## 2026-10-29 — Deduplicate the runtime dependency tree
 
 - 63 dsh packages pin `zod` exactly to `4.4.3`, while a few transitive caret

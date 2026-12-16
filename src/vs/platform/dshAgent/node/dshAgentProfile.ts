@@ -22,11 +22,23 @@ import { IDshAgentPaths } from '../common/dshAgentPaths.js';
  * enabled because shipped agent presets mount the tool; disabling the service
  * makes every new session fail with `agent-preset/invalid`.
  *
- * Keep this list empty unless a profile row genuinely cannot run under the
- * embedded window. An empty list removes the managed block and leaves the
- * profile patch as a valid empty YAML array or the user's own rows.
+ * Computer Use is not mounted by tscode v1. Newer dsh web-app bundles enable
+ * the CUA composition by default on macOS/Windows, and its platform providers
+ * require signed native helpers that are not part of the fork runtime tarballs;
+ * leaving them enabled fails activation with `did not activate` and a missing
+ * helper executable. Disabling `ui-cua` withdraws the `cuaEnabled` service that
+ * gates the platform rows, and disabling the `cua-runtime` group keeps every
+ * CUA provider, preview and animation row unmounted.
+ *
+ * Keep the remaining rows enabled unless a profile row genuinely cannot run
+ * under the embedded window.
  */
-export const DSH_AGENT_DISABLED_PLUGINS: readonly string[] = [];
+export const DSH_AGENT_DISABLED_PLUGINS: readonly string[] = [
+	// test-workbench_change start
+	'ui-cua',
+	'cua-runtime'
+	// test-workbench_change end
+];
 
 const MANAGED_BEGIN = '# >>> tscode dsh-agent managed: do not edit this block >>>';
 const MANAGED_END = '# <<< tscode dsh-agent managed <<<';

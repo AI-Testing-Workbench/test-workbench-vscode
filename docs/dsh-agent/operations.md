@@ -62,8 +62,8 @@ continues. Quitting the app joins Host shutdown through
    snapshot (`scripts/dsh-agent/rollback-runtime.mjs`) or reinstall the previous
    tscode build.
 6. If the window loads but tools fail, check the Host log for approval or
-   plugin errors. The managed profile disables plugin installation/HMR; a plugin
-   the user installed earlier may be skipped.
+   plugin errors. The managed profile disables Computer Use (`ui-cua` and
+   `cua-runtime`); see `dshAgentProfile.ts` for the current managed rows.
 7. A settings write rejected with `profile reload requires the root Include
    entry` on Windows means the Host paths used two drive-letter cases (`c:` and
    `C:`), so Node loaded `@deepseek-ai/dsh-app-boot` twice. Confirm the build

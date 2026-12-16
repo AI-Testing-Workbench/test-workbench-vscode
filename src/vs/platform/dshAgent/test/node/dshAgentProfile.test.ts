@@ -32,7 +32,7 @@ suite('dsh Agent profile', () => {
 
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	test('creates an isolated home without a managed block', async () => {
+	test('creates an isolated home with the managed Computer Use block', async () => {
 		const directory = await mkdtemp(join(tmpdir(), 'dsh-agent-profile-'));
 		try {
 			const paths = pathsFor(directory);
@@ -40,11 +40,13 @@ suite('dsh Agent profile', () => {
 			assert.strictEqual(prepared.changed, true);
 			assert.strictEqual(prepared.info.profile, 'web');
 			assert.strictEqual(prepared.info.runtimeVersion, '0.2.0-rc.2');
-			// Nothing is disabled, so there is no patch file to parse at all.
-			await assert.rejects(() => readFile(join(paths.dshHome, 'cordis.patch.yml')));
+			const patch = await readFile(join(paths.dshHome, 'cordis.patch.yml'), 'utf8');
+			assert.ok(patch.includes('tscode dsh-agent managed'));
+			assert.ok(patch.includes('- id: ui-cua\n  disabled: true'));
+			assert.ok(patch.includes('- id: cua-runtime\n  disabled: true'));
 			const info = JSON.parse(await readFile(join(paths.dshHome, 'tscode-agent-profile.json'), 'utf8'));
 			assert.strictEqual(info.format, 1);
-			assert.deepStrictEqual(info.disabledPlugins, []);
+			assert.deepStrictEqual(info.disabledPlugins, [...DSH_AGENT_DISABLED_PLUGINS]);
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}
@@ -54,7 +56,11 @@ suite('dsh Agent profile', () => {
 		// Plugin extensions are a product feature. The standard preset also mounts
 		// `@deepseek-ai/dsh-plugin-manager/tools`; disabling its service makes
 		// session creation fail with `agent-preset/invalid`.
-		assert.deepStrictEqual(DSH_AGENT_DISABLED_PLUGINS, []);
+		assert.ok(!DSH_AGENT_DISABLED_PLUGINS.includes('plugin-manager'));
+		assert.ok(!DSH_AGENT_DISABLED_PLUGINS.includes('tool-plugin-manager'));
+		// Computer Use is not mounted by tscode v1, and its signed native helpers
+		// are absent from the fork runtime tarballs.
+		assert.deepStrictEqual([...DSH_AGENT_DISABLED_PLUGINS].sort(), ['cua-runtime', 'ui-cua']);
 	});
 
 	test('provisions the built-in plugin bundles without pnpm', async () => {
@@ -105,20 +111,24 @@ suite('dsh Agent profile', () => {
 			const paths = pathsFor(directory);
 			await prepareDshAgentProfile(paths, new NullLogService());
 			const patchPath = join(paths.dshHome, 'cordis.patch.yml');
-			const withUserRow = '- id: user-plugin\n  disabled: true\n';
-			await writeFile(patchPath, withUserRow);
+			const userRow = '- id: user-plugin\n  disabled: true\n';
+			await writeFile(patchPath, userRow);
 
 			const second = await prepareDshAgentProfile(paths, new NullLogService());
-			assert.strictEqual(second.changed, false);
+			assert.strictEqual(second.changed, true);
 			const patch = await readFile(patchPath, 'utf8');
-			assert.strictEqual(patch, withUserRow);
-			assert.ok(!patch.includes('tscode dsh-agent managed'));
+			assert.ok(patch.startsWith(userRow));
+			assert.ok(patch.includes('tscode dsh-agent managed'));
+
+			const third = await prepareDshAgentProfile(paths, new NullLogService());
+			assert.strictEqual(third.changed, false);
+			assert.strictEqual(await readFile(patchPath, 'utf8'), patch);
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}
 	});
 
-	test('keeps an empty user patch as valid YAML', async () => {
+	test('adds the managed block to an empty user patch', async () => {
 		const directory = await mkdtemp(join(tmpdir(), 'dsh-agent-profile-'));
 		try {
 			const paths = pathsFor(directory);
@@ -126,14 +136,16 @@ suite('dsh Agent profile', () => {
 			const patchPath = join(paths.dshHome, 'cordis.patch.yml');
 			await writeFile(patchPath, '[]\n');
 			const prepared = await prepareDshAgentProfile(paths, new NullLogService());
-			assert.strictEqual(prepared.changed, false);
-			assert.strictEqual(await readFile(patchPath, 'utf8'), '[]\n');
+			assert.strictEqual(prepared.changed, true);
+			const patch = await readFile(patchPath, 'utf8');
+			assert.ok(patch.includes('tscode dsh-agent managed'));
+			assert.ok(patch.includes('- id: cua-runtime\n  disabled: true'));
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}
 	});
 
-	test('strips a legacy managed block and leaves a valid empty patch', async () => {
+	test('replaces a legacy managed block with the current managed rows', async () => {
 		const directory = await mkdtemp(join(tmpdir(), 'dsh-agent-profile-'));
 		try {
 			const paths = pathsFor(directory);
@@ -152,8 +164,9 @@ suite('dsh Agent profile', () => {
 			const prepared = await prepareDshAgentProfile(paths, new NullLogService());
 			assert.strictEqual(prepared.changed, true);
 			const patch = await readFile(patchPath, 'utf8');
-			assert.strictEqual(patch, '[]\n');
-			assert.ok(!patch.includes('tscode dsh-agent managed'));
+			assert.ok(!patch.includes('plugin-manager'));
+			assert.ok(patch.includes('- id: ui-cua\n  disabled: true'));
+			assert.ok(patch.includes('- id: cua-runtime\n  disabled: true'));
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}
