@@ -4,6 +4,24 @@ This file records changes to the dsh Agent integration. Code changes follow the
 repository's `test-workbench_change` marker convention; this file is the
 human-readable counterpart.
 
+## 2026-12-17 — Faster Agent window startup and loading page
+
+- The Agent window previously loaded the application URL before starting the
+  Host, so the first paint was the `dsh Agent failed to start` / `dsh Agent
+  Host is not ready` error document, followed by a second full reload once the
+  Host was ready.
+- `openWindow` now starts the Host immediately and loads a lightweight
+  `Starting dsh Agent…` document in parallel. The protocol handler serves that
+  page with HTTP 200 while the Host is `starting`/`restarting`, keeping the
+  error document for real failures only.
+- The Host now prewarms in the background as soon as the workbench publishes a
+  trusted workspace context, so opening the dsh Agent window usually skips the
+  cold Host boot. Prewarm failures stay silent until the window is opened and
+  follow the normal error/crash-report path.
+- The starting state is published before profile preparation, and
+  `stopHost` resets the status, so status/loading rendering is accurate during
+  workspace switches.
+
 ## 2026-12-16 — Disable Computer Use in the managed profile
 
 - dsh 0.3.0 moved CUA into the default web-app bundle (`cua.patch.yml`) and

@@ -85,6 +85,8 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 	private hostWorkspace: string | undefined;
 	private quitting = false;
 	private windowOpenedAt: number | undefined;
+	private startingWorkspace: string | undefined;
+	private prewarmAttempted = false;
 	private readonly ipcHandlers: string[] = [];
 
 	constructor(
@@ -131,6 +133,10 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 		return this.protocolError;
 	}
 
+	isStarting(): boolean {
+		return this.status === DshAgentStatus.Starting || this.status === DshAgentStatus.Restarting;
+	}
+
 	// #endregion
 
 	/** Whether the window is available under the current policy. */
@@ -155,7 +161,8 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 			throw new Error(localize('dshAgent.untrusted', "Open the folder and trust it before starting dsh Agent."));
 		}
 		const currentWorkspace = this.context.workspaceFolders[0];
-		const workspaceChanged = this.hostReady !== undefined && this.hostWorkspace !== currentWorkspace;
+		const activeWorkspace = this.hostReady ? this.hostWorkspace : this.startPromise ? this.startingWorkspace : undefined;
+		const workspaceChanged = activeWorkspace !== undefined && activeWorkspace !== currentWorkspace;
 		const window = this.ensureWindow();
 		window.show();
 		if (this.hostReady && !workspaceChanged) {
@@ -166,13 +173,21 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 		}
 		if (workspaceChanged) {
 			// v1 hosts one workspace per session; switching folders starts a fresh
-			// Host so tools and relative paths use the new root.
+			// Host so tools and relative paths use the new root. A background
+			// prewarm for the previous workspace is awaited before replacement.
+			if (this.startPromise) {
+				await this.startPromise.catch(() => undefined);
+			}
 			await this.stopHost();
 		}
-		await window.load();
 		try {
 			const startedAt = Date.now();
-			await this.startHost();
+			// Start the Host before the first document load and show a lightweight
+			// loading page in parallel; the real application is loaded once, after
+			// the Host is authenticated.
+			const startPromise = this.startHost();
+			const loadingPromise = window.hasLoaded() ? Promise.resolve() : window.load();
+			await Promise.all([startPromise, loadingPromise]);
 			await this.reloadWindow();
 			this.windowOpenedAt ??= startedAt;
 			this.telemetryService.publicLog('dshAgentWindowOpened', {
@@ -208,6 +223,40 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 			this.window?.sendTheme(dark);
 		}
 		this.window?.sendContext(next);
+		this.maybePrewarmHost();
+	}
+
+	/**
+	 * Start the Host once the workbench publishes a trusted workspace so the
+	 * first "Open dsh Agent Window" does not pay the full cold start. Failures
+	 * stay invisible until the user opens the window, which retries and surfaces
+	 * the error through the normal path.
+	 */
+	private maybePrewarmHost(): void {
+		if (this.prewarmAttempted || this.host || this.startPromise || this.hostReady) {
+			return;
+		}
+		const decision = checkDshAgentWorkspaceTrust({
+			enabled: this.resolveEnabled(),
+			requireTrustedWorkspace: this.requiresTrustedWorkspace(),
+			trusted: this.context.trusted,
+			hasWorkspaceFolder: this.context.workspaceFolders.length > 0
+		});
+		if (decision !== 'allowed') {
+			return;
+		}
+		this.prewarmAttempted = true;
+		this.logService.trace(`[dshAgent] prewarming Host for workspace=${this.context.workspaceFolders[0] ?? 'none'}`);
+		void this.startHost().then(() => {
+			this.logService.info('[dshAgent] Host prewarmed');
+		}).catch(error => {
+			this.logService.warn('[dshAgent] Host prewarm failed', error);
+			if (this.status === DshAgentStatus.Starting && !this.window) {
+				this.status = DshAgentStatus.Stopped;
+				this.protocolError = undefined;
+				this.lastError = error instanceof Error ? error.message : String(error);
+			}
+		});
 	}
 
 	/**
@@ -344,11 +393,19 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 		if (this.startPromise) {
 			return this.startPromise;
 		}
-		this.startPromise = this.startHostOnce().finally(() => { this.startPromise = undefined; });
+		this.startingWorkspace = this.context.workspaceFolders[0];
+		this.startPromise = this.startHostOnce().finally(() => {
+			this.startPromise = undefined;
+			this.startingWorkspace = undefined;
+		});
 		return this.startPromise;
 	}
 
 	private async startHostOnce(): Promise<void> {
+		// Expose the starting state before profile preparation so a page loaded
+		// during startup renders progress instead of an error.
+		this.status = DshAgentStatus.Starting;
+		this.protocolError = STARTING_MESSAGE;
 		const settings = this.settings();
 		const paths = resolveDshAgentPaths(this.environmentMainService, settings);
 		const workspace = this.context.workspaceFolders[0];
@@ -358,8 +415,6 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 		this.profileInfo = prepared.info;
 
 		const command = this.resolveHostCommand(paths);
-		this.status = DshAgentStatus.Starting;
-		this.protocolError = STARTING_MESSAGE;
 		const host = new DshAgentHostProcess({
 			command: command.command,
 			args: [...command.args, settings.profile || DSH_AGENT_DEFAULT_PROFILE, '--no-open', '--host', '127.0.0.1', '--port', '0'],
@@ -459,6 +514,8 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 		this.host = undefined;
 		this.hostReady = undefined;
 		this.proxyTarget = undefined;
+		this.status = DshAgentStatus.Stopped;
+		this.protocolError = undefined;
 		if (!host) {
 			return;
 		}

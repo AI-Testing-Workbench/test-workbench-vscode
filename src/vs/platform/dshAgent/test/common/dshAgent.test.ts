@@ -21,6 +21,7 @@ import {
 	parseDshHostReadyLine,
 	redactDshAgentLog,
 	renderDshAgentErrorDocument,
+	renderDshAgentLoadingDocument,
 	resolveDshAgentEnabled,
 	resolveDshAgentRequestPath,
 	validateOpenDiffRequest,
@@ -112,6 +113,14 @@ suite('dsh Agent protocol helpers', () => {
 		const html = renderDshAgentErrorDocument('<script>alert(1)</script>');
 		assert.ok(!html.includes('<script>alert(1)</script>'));
 		assert.ok(html.includes('&lt;script&gt;'));
+	});
+
+	test('renders the loading document without an error title', () => {
+		const html = renderDshAgentLoadingDocument('<img src=x onerror=alert(1)>');
+		assert.ok(!html.includes('<img src=x onerror=alert(1)>'));
+		assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
+		assert.ok(html.includes('role="status"'));
+		assert.ok(!html.includes('failed to start'));
 	});
 
 	test('checks filesystem roots', () => {

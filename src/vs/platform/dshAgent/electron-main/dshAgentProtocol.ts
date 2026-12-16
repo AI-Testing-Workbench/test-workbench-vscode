@@ -7,13 +7,15 @@
 
 import { Session } from 'electron';
 import { IDisposable, toDisposable } from '../../../base/common/lifecycle.js';
-import { DSH_AGENT_SCHEME, renderDshAgentErrorDocument } from '../common/dshAgent.js';
+import { DSH_AGENT_SCHEME, renderDshAgentErrorDocument, renderDshAgentLoadingDocument } from '../common/dshAgent.js';
 import { forwardDshAgentRequest, IDshAgentProxyTarget } from '../node/dshAgentProxy.js';
 
 /** Supplies the authenticated Host target, or an error while the Host is unavailable. */
 export interface IDshAgentProtocolTarget {
 	getTarget(): IDshAgentProxyTarget | undefined;
 	getError(): string | undefined;
+	/** Whether the Host is still starting, so the page should show progress instead of an error. */
+	isStarting(): boolean;
 }
 
 /** Install the protocol handler on the Agent window's own session. */
@@ -21,9 +23,11 @@ export function installDshAgentProtocol(target: IDshAgentProtocolTarget, session
 	const handler = async (request: Request): Promise<Response> => {
 		const proxy = target.getTarget();
 		if (!proxy) {
-			const message = target.getError() ?? 'dsh Agent Host is not ready';
-			return new Response(request.method === 'HEAD' ? null : renderDshAgentErrorDocument(message), {
-				status: 503,
+			const starting = target.isStarting();
+			const message = target.getError() ?? (starting ? 'Starting dsh Agent…' : 'dsh Agent Host is not ready');
+			const document = starting ? renderDshAgentLoadingDocument(message) : renderDshAgentErrorDocument(message);
+			return new Response(request.method === 'HEAD' ? null : document, {
+				status: starting ? 200 : 503,
 				headers: {
 					'content-type': 'text/html; charset=utf-8',
 					'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'`,

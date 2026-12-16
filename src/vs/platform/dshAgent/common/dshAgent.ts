@@ -389,9 +389,8 @@ export function createEmptyDshAgentContext(theme: IDshAgentContext['theme'] = 'd
 	return { revision: 0, trusted: false, workspaceFolders: [], theme, locale };
 }
 
-/** Render the minimal error document served when the Host is unavailable. */
-export function renderDshAgentErrorDocument(message: string): string {
-	const escaped = message.replace(/[&<>"']/g, character => {
+function escapeHtmlText(value: string): string {
+	return value.replace(/[&<>"']/g, character => {
 		switch (character) {
 			case '&': return '&amp;';
 			case '<': return '&lt;';
@@ -400,6 +399,11 @@ export function renderDshAgentErrorDocument(message: string): string {
 			default: return '&#39;';
 		}
 	});
+}
+
+/** Render the minimal error document served when the Host is unavailable. */
+export function renderDshAgentErrorDocument(message: string): string {
+	const escaped = escapeHtmlText(message);
 	return `<!doctype html><html><head><meta charset="utf-8"><title>dsh Agent</title><style>
 		:root { color-scheme: light dark; }
 		body { font: 13px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; margin: 0; display: grid; place-items: center; height: 100vh; }
@@ -407,6 +411,19 @@ export function renderDshAgentErrorDocument(message: string): string {
 		h1 { font-size: 16px; font-weight: 600; margin: 0 0 8px; }
 		pre { white-space: pre-wrap; word-break: break-word; opacity: .8; }
 	</style></head><body><main><h1>${localize('dshAgent.errorTitle', "dsh Agent failed to start")}</h1><pre>${escaped}</pre></main></body></html>`;
+}
+
+/** Render the lightweight loading document shown while the Host starts. */
+export function renderDshAgentLoadingDocument(message: string): string {
+	const escaped = escapeHtmlText(message);
+	return `<!doctype html><html><head><meta charset="utf-8"><title>dsh Agent</title><style>
+		:root { color-scheme: light dark; }
+		body { font: 13px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; margin: 0; display: grid; place-items: center; height: 100vh; }
+		main { max-width: 520px; padding: 24px; display: flex; align-items: center; gap: 12px; }
+		.spinner { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; opacity: .6; animation: spin 1s linear infinite; }
+		pre { margin: 0; white-space: pre-wrap; word-break: break-word; opacity: .8; }
+		@keyframes spin { to { transform: rotate(360deg); } }
+	</style></head><body><main role="status" aria-live="polite"><span class="spinner"></span><pre>${escaped}</pre></main></body></html>`;
 }
 
 /** Whether the window is available under local and remote policy. */
