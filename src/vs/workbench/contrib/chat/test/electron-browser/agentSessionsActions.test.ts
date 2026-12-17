@@ -17,6 +17,11 @@ import { TestConfigurationService } from '../../../../../platform/configuration/
 import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { ILogService, NullLogService } from '../../../../../platform/log/common/log.js';
 import { INativeHostService, IOpenAgentsWindowOptions } from '../../../../../platform/native/common/native.js';
+import { IChannel } from '../../../../../base/parts/ipc/common/ipc.js'; // test-workbench_change
+import { IMainProcessService } from '../../../../../platform/ipc/common/mainProcessService.js'; // test-workbench_change
+import { AgentWindowMode, DSH_AGENT_MAIN_CHANNEL, DSH_AGENT_WINDOW_MODE_SETTING } from '../../../../../platform/dshAgent/common/dshAgent.js'; // test-workbench_change
+import { INotificationService } from '../../../../../platform/notification/common/notification.js'; // test-workbench_change
+import { IAgentHostConnectionsService } from '../../../../../platform/agentHost/common/agentHostConnectionsService.js'; // test-workbench_change
 import { AgentsWindowOpenSource } from '../../../../../platform/window/common/window.js';
 import { IWorkspaceContextService, WorkspaceFolder } from '../../../../../platform/workspace/common/workspace.js';
 import { extUri } from '../../../../../base/common/resources.js';
@@ -327,6 +332,76 @@ suite('Agents window reuse current window', () => {
 		}, {
 			workspace: [true],
 			session: [true],
+		});
+	});
+});
+// test-workbench_change end
+
+// test-workbench_change start
+suite('Agent window mode control', () => {
+	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
+
+	async function runActions(mode: AgentWindowMode) {
+		const instantiationService = disposables.add(new TestInstantiationService());
+		const commandService = new TestCommandService();
+		instantiationService.stub(ICommandService, commandService);
+		instantiationService.stub(IConfigurationService, new TestConfigurationService({
+			[DSH_AGENT_WINDOW_MODE_SETTING]: mode,
+			// dsh mode must not require the built-in agent mode to be enabled.
+			[ChatConfiguration.AgentEnabled]: mode !== AgentWindowMode.Dsh,
+		}));
+		const channelCalls: { readonly channel: string; readonly command: string }[] = [];
+		instantiationService.stub(IMainProcessService, upcastPartial<IMainProcessService>({
+			getChannel: (channelName: string) => upcastPartial<IChannel>({
+				call: async <T>(command: string) => {
+					channelCalls.push({ channel: channelName, command });
+					return undefined as T;
+				},
+			}),
+		}));
+		instantiationService.stub(INotificationService, upcastPartial<INotificationService>({ error: () => { } }));
+		instantiationService.stub(IAgentHostConnectionsService, upcastPartial<IAgentHostConnectionsService>({ ambientConnection: undefined }));
+		const nativeCalls: IOpenAgentsWindowOptions[] = [];
+		instantiationService.stub(INativeHostService, upcastPartial<INativeHostService>({
+			openAgentsWindow: async value => { nativeCalls.push(value ?? {}); },
+		}));
+		instantiationService.stub(IWorkspaceContextService, upcastPartial<IWorkspaceContextService>({
+			getWorkspace: () => ({ id: 'empty', folders: [] }),
+		}));
+		instantiationService.stub(IChatWidgetService, upcastPartial<IChatWidgetService>({ lastFocusedWidget: undefined }));
+		const actions: Action2[] = [
+			new OpenWorkspaceInAgentsWindowAction(),
+			new OpenAgentsWindowAction(),
+			new OpenChatSessionInAgentsWindowAction(),
+			new OpenWorkspaceInAgentsWindowTitleBarAction(),
+		];
+		for (const action of actions) {
+			await instantiationService.invokeFunction(accessor => action.run(accessor));
+		}
+		return { channelCalls, nativeCalls, commandCalls: commandService.calls };
+	}
+
+	test('dsh mode routes every IDE agent-window entry to the dsh window', async () => {
+		const result = await runActions(AgentWindowMode.Dsh);
+		assert.deepStrictEqual({
+			channelCalls: result.channelCalls,
+			nativeCallCount: result.nativeCalls.length,
+		}, {
+			channelCalls: Array.from({ length: 4 }, () => ({ channel: DSH_AGENT_MAIN_CHANNEL, command: 'openWindow' })),
+			nativeCallCount: 0,
+		});
+	});
+
+	test('native mode keeps switching to the built-in Agents window', async () => {
+		const result = await runActions(AgentWindowMode.Native);
+		assert.deepStrictEqual({
+			channelCallCount: result.channelCalls.length,
+			nativeCallCount: result.nativeCalls.length,
+			commandCalls: result.commandCalls.map(call => call.commandId).filter(id => id === OPEN_WORKSPACE_IN_AGENTS_WINDOW_COMMAND_ID),
+		}, {
+			channelCallCount: 0,
+			nativeCallCount: 3,
+			commandCalls: [OPEN_WORKSPACE_IN_AGENTS_WINDOW_COMMAND_ID],
 		});
 	});
 });

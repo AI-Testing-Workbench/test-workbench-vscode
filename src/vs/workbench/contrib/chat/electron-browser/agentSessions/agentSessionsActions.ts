@@ -8,6 +8,7 @@ import { BaseActionViewItem, IBaseActionViewItemOptions } from '../../../../../b
 import { getDefaultHoverDelegate } from '../../../../../base/browser/ui/hover/hoverDelegateFactory.js';
 import { IAction } from '../../../../../base/common/actions.js';
 import { disposableLongTimeout } from '../../../../../base/common/async.js';
+import { toErrorMessage } from '../../../../../base/common/errorMessage.js';
 import { isCancellationError } from '../../../../../base/common/errors.js';
 import { Disposable, DisposableStore, IDisposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { autorun, observableFromEvent } from '../../../../../base/common/observable.js';
@@ -24,6 +25,8 @@ import { IKeybindingService } from '../../../../../platform/keybinding/common/ke
 import { KeyCode, KeyMod } from '../../../../../base/common/keyCodes.js';
 import { KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
 import { INativeHostService, IOpenAgentsWindowOptions } from '../../../../../platform/native/common/native.js';
+import { IMainProcessService } from '../../../../../platform/ipc/common/mainProcessService.js'; // test-workbench_change
+import { AgentWindowMode, DSH_AGENT_MAIN_CHANNEL, DSH_AGENT_WINDOW_MODE_SETTING, resolveAgentWindowMode } from '../../../../../platform/dshAgent/common/dshAgent.js'; // test-workbench_change
 import { IProductService } from '../../../../../platform/product/common/productService.js';
 import { Schemas } from '../../../../../base/common/network.js';
 import { URI } from '../../../../../base/common/uri.js';
@@ -131,6 +134,26 @@ function getReuseWindowOption(accessor: ServicesAccessor): Pick<IOpenAgentsWindo
 	return accessor.get(IConfigurationService).getValue<boolean>(ChatConfiguration.OpenInAgentsWindowReuseCurrentWindow) === true ? { reuseWindow: true } : {};
 }
 
+function isDshAgentWindowMode(accessor: ServicesAccessor): boolean {
+	return resolveAgentWindowMode(accessor.get(IConfigurationService).getValue(DSH_AGENT_WINDOW_MODE_SETTING)) === AgentWindowMode.Dsh;
+}
+
+/**
+ * Route the IDE -> Agent window switch to the dsh Agent window.
+ * Services are captured synchronously because the accessor is only valid
+ * during the invocation of the action.
+ */
+async function openDshAgentWindow(accessor: ServicesAccessor): Promise<void> {
+	const channel = accessor.get(IMainProcessService).getChannel(DSH_AGENT_MAIN_CHANNEL);
+	const notificationService = accessor.get(INotificationService);
+	try {
+		await channel.call('openWindow');
+	} catch (error) {
+		notificationService.error(localize('dshAgent.openFailed', "Could not open the dsh Agent window: {0}", toErrorMessage(error)));
+	}
+}
+// test-workbench_change end
+
 /**
  * Ask the installed editor-side TestAgent extension for its active conversation
  * and turn it into an Agent Host client session resource the Agents window can
@@ -176,6 +199,10 @@ async function getTestAgentSessionHandoff(commandService: ICommandService, conne
 // test-workbench_change end
 
 async function openCurrentWorkspaceInAgentsWindow(accessor: ServicesAccessor, source: AgentsWindowOpenSource, sessionResource?: URI, draftOptions?: Pick<IOpenAgentsWindowOptions, 'draft' | 'folderUriIsDefault'>): Promise<void> {
+	if (isDshAgentWindowMode(accessor)) { // test-workbench_change
+		await openDshAgentWindow(accessor);
+		return;
+	}
 	ensureAgentModeEnabled(accessor.get(IConfigurationService));
 	const nativeHostService = accessor.get(INativeHostService);
 	const workspaceContextService = accessor.get(IWorkspaceContextService);
@@ -206,6 +233,10 @@ export class OpenWorkspaceInAgentsWindowAction extends Action2 {
 	}
 
 	async run(accessor: ServicesAccessor, options?: { readonly source?: AgentsWindowOpenSource; readonly sessionResource?: URI; readonly inputUri?: URI }): Promise<void> {
+		if (isDshAgentWindowMode(accessor)) { // test-workbench_change
+			await openDshAgentWindow(accessor);
+			return;
+		}
 		ensureAgentModeEnabled(accessor.get(IConfigurationService));
 		const draftOptions = getDraftHandoffOptions(accessor, options?.sessionResource, false, options?.inputUri);
 		await openCurrentWorkspaceInAgentsWindow(accessor, options?.source ?? AgentsWindowOpenSource.CommandPalette, options?.sessionResource, draftOptions);
@@ -256,6 +287,10 @@ export class OpenWorkspaceInAgentsWindowTitleBarAction extends Action2 {
 	}
 
 	async run(accessor: ServicesAccessor): Promise<void> {
+		if (isDshAgentWindowMode(accessor)) { // test-workbench_change
+			await openDshAgentWindow(accessor);
+			return;
+		}
 		const configurationService = accessor.get(IConfigurationService);
 		const sessionResource = accessor.get(IChatWidgetService).lastFocusedWidget?.viewModel?.sessionResource;
 		if (configurationService.getValue<boolean>(ChatConfiguration.OpenInAgentsWindowRevealCurrentSession) === true
@@ -330,6 +365,10 @@ export class OpenAgentsWindowAction extends Action2 {
 	}
 
 	async run(accessor: ServicesAccessor, args?: IOpenAgentsWindowOptions): Promise<void> {
+		if (isDshAgentWindowMode(accessor)) { // test-workbench_change
+			await openDshAgentWindow(accessor);
+			return;
+		}
 		ensureAgentModeEnabled(accessor.get(IConfigurationService));
 		const nativeHostService = accessor.get(INativeHostService);
 		const draftOptions: Pick<IOpenAgentsWindowOptions, 'draft' | 'folderUriIsDefault'> = !args?.folderUri && !args?.sessionResource && !args?.draft ? getDraftHandoffOptions(accessor) : {};
@@ -385,6 +424,10 @@ export class OpenChatSessionInAgentsWindowAction extends Action2 {
 	}
 
 	async run(accessor: ServicesAccessor, ...rest: unknown[]): Promise<void> {
+		if (isDshAgentWindowMode(accessor)) { // test-workbench_change
+			await openDshAgentWindow(accessor);
+			return;
+		}
 		ensureAgentModeEnabled(accessor.get(IConfigurationService));
 		const chatWidgetService = accessor.get(IChatWidgetService);
 		const nativeHostService = accessor.get(INativeHostService);

@@ -4,6 +4,16 @@ This file records changes to the dsh Agent integration. Code changes follow the
 repository's `test-workbench_change` marker convention; this file is the
 human-readable counterpart.
 
+## 2026-12-17 — Agent window mode control
+
+- Added `tscode.agentWindowMode` (`native` | `dsh`, default `dsh`).
+- When set to `dsh`, the IDE's titlebar "Open in Agents" entry and the related
+  Agent-window commands/actions open the dsh Agent window instead of the
+  built-in Agents window. `native` keeps the existing behavior.
+- The dsh route does not require the built-in agent mode to be enabled and
+  surfaces dsh start/trust errors through a notification.
+- Added action-routing tests in `agentSessionsActions.test.ts`.
+
 ## 2026-12-17 — Faster Agent window startup and loading page
 
 - The Agent window previously loaded the application URL before starting the

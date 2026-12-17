@@ -10,6 +10,7 @@ import { IConfigurationRegistry, Extensions as ConfigurationExtensions } from '.
 import { workbenchConfigurationNodeBase } from '../../../common/configuration.js';
 import { localize } from '../../../../nls.js';
 import product from '../../../../platform/product/common/product.js';
+import { AgentWindowMode, DSH_AGENT_WINDOW_MODE_SETTING } from '../../../../platform/dshAgent/common/dshAgent.js';
 
 // test-workbench_change start
 /**
@@ -79,6 +80,19 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 			markdownDescription: localize(
 				'tscode.useIntegratedBrowserByDefault',
 				'When enabled, all HTTP/HTTPS links will open in the Integrated Browser by default instead of the external browser.'
+			)
+		},
+		[DSH_AGENT_WINDOW_MODE_SETTING]: {
+			type: 'string',
+			enum: [AgentWindowMode.Native, AgentWindowMode.Dsh],
+			enumDescriptions: [
+				localize('tscode.agentWindowMode.native', "Switch to the built-in Agents window."),
+				localize('tscode.agentWindowMode.dsh', "Switch to the dsh Agent window.")
+			],
+			default: AgentWindowMode.Dsh,
+			description: localize(
+				'tscode.agentWindowMode.description',
+				"Controls which Agent window the IDE's 'Open in Agents' entry switches to. 'native' opens the built-in Agents window; 'dsh' opens the dsh Agent window."
 			)
 		}
 	}

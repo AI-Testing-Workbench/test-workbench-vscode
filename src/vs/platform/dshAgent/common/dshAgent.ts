@@ -25,6 +25,17 @@ export const DSH_AGENT_PARTITION = 'persist:tscode-dsh-agent';
 export const DSH_AGENT_LOG_DIRECTORY = 'dsh-agent';
 /** Default dsh profile booted by the Agent window. */
 export const DSH_AGENT_DEFAULT_PROFILE = 'web';
+/** Setting id controlling which Agent window the IDE switches to. */
+export const DSH_AGENT_WINDOW_MODE_SETTING = 'tscode.agentWindowMode';
+/** Agent window implementation selected by the user. */
+export const enum AgentWindowMode {
+	Native = 'native',
+	Dsh = 'dsh'
+}
+/** Normalize the configured Agent window mode; unknown values fall back to the default (dsh). */
+export function resolveAgentWindowMode(value: unknown): AgentWindowMode {
+	return value === AgentWindowMode.Native ? AgentWindowMode.Native : AgentWindowMode.Dsh;
+}
 /** Maximum length accepted for a filesystem path crossing the bridge. */
 export const DSH_AGENT_MAX_PATH_LENGTH = 4096;
 /** Maximum length accepted for a context string crossing the bridge. */

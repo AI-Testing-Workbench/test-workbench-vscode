@@ -103,6 +103,7 @@ tscode main process
 | `dsh.agentWindow.nodePath` | `""` | machine | Override Node (current pin 24.18.0) |
 | `dsh.agentWindow.dshEntry` | `""` | machine | Override `@deepseek-ai/dsh/lib/bin.js` |
 | `dsh.agentWindow.dshHome` | `""` | machine | Override `DSH_HOME` |
+| `tscode.agentWindowMode` | `dsh` | user/workspace | Which window the IDE's "Open in Agents" entry switches to: `dsh` (dsh Agent window) or `native` (built-in Agents window) |
 
 Remote rollout controls live in `product.json` under `dshAgent.enabled` and
 `dshAgent.killSwitch`. `TSCODE_DSH_AGENT_DISABLED=1` is the local kill switch.
