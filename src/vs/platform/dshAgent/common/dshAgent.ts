@@ -33,6 +33,8 @@ export const AGENT_WINDOW_STARTUP_SETTING = 'tscode.agentWindowStartup';
 export const DSH_AGENT_WINDOW_CLOSE_BEHAVIOR_SETTING = 'tscode.agentWindowCloseBehavior';
 /** Setting id controlling whether the last closed window type overrides the startup window setting. */
 export const AGENT_WINDOW_REMEMBER_LAST_SETTING = 'tscode.agentWindowRememberLast';
+/** Setting id controlling how dsh -> IDE switches handle an existing IDE window. */
+export const DSH_AGENT_SWITCH_TO_IDE_BEHAVIOR_SETTING = 'tscode.agentWindowSwitchToIdeBehavior';
 /** State service key storing the last closed window type. */
 export const AGENT_WINDOW_LAST_CLOSED_TYPE_STATE_KEY = 'tscode.agentWindow.lastClosedType';
 /** Agent window implementation selected by the user. */
@@ -50,6 +52,11 @@ export const enum AgentWindowStartup {
 export const enum DshAgentWindowCloseBehavior {
 	Destroy = 'destroy',
 	Hide = 'hide'
+}
+/** How dsh -> IDE switching handles an existing IDE window with a different folder. */
+export const enum DshAgentSwitchToIdeBehavior {
+	Reload = 'reload',
+	NewWindow = 'newWindow'
 }
 /** Normalize the configured Agent window mode; unknown values fall back to the default (dsh). */
 export function resolveAgentWindowMode(value: unknown): AgentWindowMode {
@@ -77,6 +84,10 @@ export function resolveEffectiveAgentWindowStartup(configuredStartup: unknown, r
 export function resolveDshAgentWindowCloseBehavior(value: unknown): DshAgentWindowCloseBehavior {
 	return value === DshAgentWindowCloseBehavior.Hide ? DshAgentWindowCloseBehavior.Hide : DshAgentWindowCloseBehavior.Destroy;
 }
+/** Normalize the configured dsh -> IDE switch behavior; unknown values fall back to reloading the current IDE window. */
+export function resolveDshAgentSwitchToIdeBehavior(value: unknown): DshAgentSwitchToIdeBehavior {
+	return value === DshAgentSwitchToIdeBehavior.NewWindow ? DshAgentSwitchToIdeBehavior.NewWindow : DshAgentSwitchToIdeBehavior.Reload;
+}
 /** Maximum length accepted for a filesystem path crossing the bridge. */
 export const DSH_AGENT_MAX_PATH_LENGTH = 4096;
 /** Maximum length accepted for a context string crossing the bridge. */
@@ -94,12 +105,12 @@ export const enum DshAgentStatus {
 
 /** IPC channels callable from the workbench through the main process channel. */
 export interface IDshAgentMainService {
-	/** Show (or focus) the Agent window, starting the Host on first use. */
-	openWindow(): Promise<void>;
+	/** Show (or focus) the Agent window, starting the Host on first use with the given working directory when provided. */
+	openWindow(workspaceDirectory?: string): Promise<void>;
 	/** Close the Agent window according to the configured close behavior. */
 	closeWindow(): Promise<void>;
-	/** Switch from the dsh Agent window back to the IDE window. */
-	switchToIde(): Promise<boolean>;
+	/** Switch from the dsh Agent window back to the IDE window with the same working directory. */
+	switchToIde(workingDirectory?: string): Promise<boolean>;
 	/** Current Agent status for command and settings surfaces. */
 	getStatus(): Promise<IDshAgentStatusInfo>;
 	/** Latest IDE context pushed by the workbench. */

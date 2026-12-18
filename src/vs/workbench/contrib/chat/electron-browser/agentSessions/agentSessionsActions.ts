@@ -146,8 +146,9 @@ function isDshAgentWindowMode(accessor: ServicesAccessor): boolean {
 async function openDshAgentWindow(accessor: ServicesAccessor): Promise<void> {
 	const channel = accessor.get(IMainProcessService).getChannel(DSH_AGENT_MAIN_CHANNEL);
 	const notificationService = accessor.get(INotificationService);
+	const workspaceDirectory = accessor.get(IWorkspaceContextService).getWorkspace().folders.find(folder => folder.uri.scheme === Schemas.file)?.uri.fsPath;
 	try {
-		await channel.call('openWindow');
+		await channel.call('openWindow', workspaceDirectory ? [workspaceDirectory] : []);
 	} catch (error) {
 		notificationService.error(localize('dshAgent.openFailed', "Could not open the dsh Agent window: {0}", toErrorMessage(error)));
 	}

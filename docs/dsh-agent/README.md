@@ -106,6 +106,7 @@ tscode main process
 | `tscode.agentWindowMode` | `dsh` | user/workspace | Which window the IDE's "Open in Agents" entry switches to: `dsh` (dsh Agent window) or `native` (built-in Agents window) |
 | `tscode.agentWindowStartup` | `ide` | user/workspace | Desktop double-click startup window: `ide`, `native` (built-in Agents window) or `dsh` |
 | `tscode.agentWindowRememberLast` | `false` | user/workspace | Remember the last closed window type and use it on next launch instead of `tscode.agentWindowStartup` |
+| `tscode.agentWindowSwitchToIdeBehavior` | `reload` | user/workspace | dsh → IDE switch with an existing IDE window on a different folder: `reload` reuses/reloads the current IDE window, `newWindow` opens a new window on the dsh working directory (same-folder IDE windows are always focused) |
 | `tscode.agentWindowCloseBehavior` | `destroy` | user/workspace | Closing the dsh window: `destroy` (stop Host process) or `hide` (keep Host running) |
 
 Remote rollout controls live in `product.json` under `dshAgent.enabled` and

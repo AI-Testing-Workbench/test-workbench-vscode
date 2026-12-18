@@ -10,6 +10,8 @@ import { Emitter } from '../../../base/common/event.js';
 import { Disposable, IDisposable, MutableDisposable, toDisposable } from '../../../base/common/lifecycle.js';
 import { URI } from '../../../base/common/uri.js';
 import { FileAccess } from '../../../base/common/network.js';
+import { extUriBiasedIgnorePathCase } from '../../../base/common/resources.js';
+import { isSingleFolderWorkspaceIdentifier } from '../../workspace/common/workspace.js';
 import { localize } from '../../../nls.js';
 import { IConfigurationService } from '../../configuration/common/configuration.js';
 import { IEnvironmentMainService } from '../../environment/electron-main/environmentMainService.js';
@@ -27,18 +29,22 @@ import {
 	DSH_AGENT_DEFAULT_PROFILE,
 	DSH_AGENT_ORIGIN,
 	DSH_AGENT_PARTITION,
+	DSH_AGENT_SWITCH_TO_IDE_BEHAVIOR_SETTING,
 	DSH_AGENT_WINDOW_CLOSE_BEHAVIOR_SETTING,
 	DshAgentIpcChannel,
 	DshAgentRendererChannel,
 	DshAgentStatus,
+	DshAgentSwitchToIdeBehavior,
 	DshAgentWindowCloseBehavior,
 	IDshAgentContext,
 	IDshAgentMainService,
 	IDshAgentOpenDiffRequest,
 	IDshAgentOpenFileRequest,
 	IDshAgentStatusInfo,
+	isSafeBridgePath,
 	normalizeDshAgentContext,
 	resolveBridgePath,
+	resolveDshAgentSwitchToIdeBehavior,
 	resolveDshAgentWindowCloseBehavior,
 	resolveDshAgentEnabled,
 	validateOpenDiffRequest,
@@ -154,7 +160,14 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 		return this.resolveEnabled();
 	}
 
-	async openWindow(): Promise<void> {
+	async openWindow(workspaceDirectory?: unknown): Promise<void> {
+		if (isSafeBridgePath(workspaceDirectory) && this.context.workspaceFolders[0] !== workspaceDirectory) {
+			this.context = {
+				...this.context,
+				workspaceFolders: [workspaceDirectory, ...this.context.workspaceFolders.filter(folder => folder !== workspaceDirectory)]
+			};
+			this.logService.trace(`[dshAgent] explicit workspace folder: ${workspaceDirectory}`);
+		}
 		const requireTrustedWorkspace = this.requiresTrustedWorkspace();
 		const decision = checkDshAgentWorkspaceTrust({
 			enabled: this.resolveEnabled(),
@@ -215,22 +228,66 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 		this.closeOrHideWindow(this.window);
 	}
 
-	async switchToIde(): Promise<boolean> {
+	async switchToIde(workingDirectory?: unknown): Promise<boolean> {
+		const targetDirectory = isSafeBridgePath(workingDirectory)
+			? workingDirectory
+			: (this.hostWorkspace ?? this.context.workspaceFolders[0]);
+		if (targetDirectory) {
+			const targetUri = URI.file(targetDirectory);
+			const matching = this.windowsMainService.getWindows().find(candidate =>
+				candidate.win !== null
+				&& !candidate.win.isDestroyed()
+				&& isSingleFolderWorkspaceIdentifier(candidate.openedWorkspace)
+				&& extUriBiasedIgnorePathCase.isEqual(candidate.openedWorkspace.uri, targetUri)
+			);
+			if (matching) {
+				matching.focus();
+				return true;
+			}
+			const switchBehavior = resolveDshAgentSwitchToIdeBehavior(this.configurationService.getValue(DSH_AGENT_SWITCH_TO_IDE_BEHAVIOR_SETTING));
+			if (switchBehavior === DshAgentSwitchToIdeBehavior.Reload) {
+				const existingIde = this.findIdeWindow();
+				if (existingIde) {
+					try {
+						const windows = await this.windowsMainService.open({
+							context: OpenContext.MENU,
+							contextWindowId: existingIde.id,
+							cli: this.environmentMainService.args,
+							urisToOpen: [{ folderUri: targetUri }],
+							forceReuseWindow: true
+						});
+						(windows[0] ?? existingIde).focus();
+						return true;
+					} catch (error) {
+						this.logService.error('[dshAgent] could not reload the IDE window with the working directory', error);
+						return false;
+					}
+				}
+			}
+			try {
+				const windows = await this.windowsMainService.open({
+					context: OpenContext.MENU,
+					cli: this.environmentMainService.args,
+					urisToOpen: [{ folderUri: targetUri }],
+					forceNewWindow: true
+				});
+				if (windows.length === 0) {
+					return false;
+				}
+				windows[0].focus();
+				return true;
+			} catch (error) {
+				this.logService.error('[dshAgent] could not open the IDE window', error);
+				return false;
+			}
+		}
 		const ide = this.ideWindow();
 		if (ide) {
 			ide.focus();
 			return true;
 		}
-		const folder = this.context.workspaceFolders[0];
 		try {
-			const windows = folder
-				? await this.windowsMainService.open({
-					context: OpenContext.MENU,
-					cli: this.environmentMainService.args,
-					urisToOpen: [{ folderUri: URI.file(folder) }],
-					forceNewWindow: true
-				})
-				: await this.windowsMainService.openEmptyWindow({ context: OpenContext.MENU });
+			const windows = await this.windowsMainService.openEmptyWindow({ context: OpenContext.MENU });
 			if (windows.length === 0) {
 				return false;
 			}
@@ -688,9 +745,9 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 			this.assertBridgeSender(event);
 			return true;
 		});
-		this.handle(DshAgentIpcChannel.SwitchToIde, async event => {
+		this.handle(DshAgentIpcChannel.SwitchToIde, async (event, workingDirectory) => {
 			this.assertBridgeSender(event);
-			return this.switchToIde();
+			return this.switchToIde(workingDirectory);
 		});
 		ipcMain.on('dsh-agent:bridge:host-origin', (event: IpcMainEvent) => {
 			event.returnValue = this.isBridgeSender(event) ? this.proxyTarget?.origin : undefined;
@@ -765,6 +822,15 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 		const active = this.windowsMainService.getLastActiveWindow()
 			?? this.windowsMainService.getWindows().find(candidate => candidate.win !== null);
 		return active && active.win && !active.win.isDestroyed() ? active : undefined;
+	}
+
+	private findIdeWindow(): ICodeWindow | undefined {
+		const windows = this.windowsMainService.getWindows().filter(candidate => candidate.win !== null && !candidate.win.isDestroyed());
+		const lastActive = this.windowsMainService.getLastActiveWindow();
+		if (lastActive && lastActive.win && !lastActive.win.isDestroyed() && lastActive.config?.isSessionsWindow !== true) {
+			return lastActive;
+		}
+		return windows.find(candidate => candidate.config?.isSessionsWindow !== true);
 	}
 
 	private rejectBridge(operation: string, reason: string): void {

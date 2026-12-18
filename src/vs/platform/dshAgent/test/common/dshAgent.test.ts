@@ -12,6 +12,7 @@ import {
 	AgentWindowMode,
 	AgentWindowStartup,
 	checkDshAgentWorkspaceTrust,
+	DshAgentSwitchToIdeBehavior,
 	computeDshAgentRestartDelay,
 	createEmptyDshAgentContext,
 	DshAgentWindowCloseBehavior,
@@ -29,6 +30,7 @@ import {
 	resolveAgentWindowStartup,
 	resolveDshAgentEnabled,
 	resolveDshAgentRequestPath,
+	resolveDshAgentSwitchToIdeBehavior,
 	resolveEffectiveAgentWindowStartup,
 	resolveDshAgentWindowCloseBehavior,
 	validateOpenDiffRequest,
@@ -117,6 +119,13 @@ suite('dsh Agent protocol helpers', () => {
 		assert.strictEqual(resolveEffectiveAgentWindowStartup('native', true, 'invalid'), AgentWindowStartup.Native);
 		assert.strictEqual(resolveEffectiveAgentWindowStartup('dsh', false, 'ide'), AgentWindowStartup.Dsh);
 		assert.strictEqual(resolveEffectiveAgentWindowStartup('native', undefined, 'dsh'), AgentWindowStartup.Native);
+	});
+
+	test('normalizes the dsh to IDE switch behavior', () => {
+		assert.strictEqual(resolveDshAgentSwitchToIdeBehavior('reload'), DshAgentSwitchToIdeBehavior.Reload);
+		assert.strictEqual(resolveDshAgentSwitchToIdeBehavior('newWindow'), DshAgentSwitchToIdeBehavior.NewWindow);
+		assert.strictEqual(resolveDshAgentSwitchToIdeBehavior(undefined), DshAgentSwitchToIdeBehavior.Reload);
+		assert.strictEqual(resolveDshAgentSwitchToIdeBehavior('unknown'), DshAgentSwitchToIdeBehavior.Reload);
 	});
 
 	test('requires trust only when a workspace folder is open', () => {

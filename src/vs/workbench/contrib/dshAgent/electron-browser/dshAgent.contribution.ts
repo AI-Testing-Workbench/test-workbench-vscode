@@ -237,8 +237,9 @@ class OpenDshAgentWindowAction extends Action2 {
 	override async run(accessor: ServicesAccessor): Promise<void> {
 		const mainProcessService = accessor.get(IMainProcessService);
 		const notificationService = accessor.get(INotificationService);
+		const workspaceDirectory = accessor.get(IWorkspaceContextService).getWorkspace().folders.find(folder => folder.uri.scheme === 'file')?.uri.fsPath;
 		try {
-			await mainProcessService.getChannel(DSH_AGENT_MAIN_CHANNEL).call('openWindow');
+			await mainProcessService.getChannel(DSH_AGENT_MAIN_CHANNEL).call('openWindow', workspaceDirectory ? [workspaceDirectory] : []);
 		} catch (error) {
 			notificationService.error(localize('dshAgent.openFailed', "Could not open the dsh Agent window: {0}", toErrorMessage(error)));
 		}

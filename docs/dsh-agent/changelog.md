@@ -4,6 +4,25 @@ This file records changes to the dsh Agent integration. Code changes follow the
 repository's `test-workbench_change` marker convention; this file is the
 human-readable counterpart.
 
+## 2026-12-18 — Configurable dsh -> IDE window behavior
+
+- Added `tscode.agentWindowSwitchToIdeBehavior` (`reload` | `newWindow`,
+  default `reload`) under the Agent Window settings:
+  - `reload`: if an IDE window with the same working directory exists, focus
+    it; otherwise reuse the current IDE window and reload it on the dsh working
+    directory.
+  - `newWindow`: if no IDE window with the same working directory exists, open
+    a new IDE window on the dsh working directory.
+
+## 2026-12-18 — Sync working directory across IDE and dsh switches
+
+- IDE -> dsh: the titlebar/command switch passes the IDE's current workspace
+  folder to the dsh Host so both use the same working directory; a running Host
+  is restarted when the folder changes.
+- dsh -> IDE: the switch button passes the dsh session's working directory to
+  the IDE. An existing IDE window with the same folder is focused; otherwise an
+  IDE window is opened on that folder.
+
 ## 2026-12-18 — Switch back to the IDE from the dsh window
 
 - The dsh window now exposes an "Open IDE" button in the dsh conversation

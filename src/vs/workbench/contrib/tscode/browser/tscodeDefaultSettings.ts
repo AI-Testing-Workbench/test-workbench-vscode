@@ -15,8 +15,10 @@ import {
 	AGENT_WINDOW_STARTUP_SETTING,
 	AgentWindowMode,
 	AgentWindowStartup,
+	DSH_AGENT_SWITCH_TO_IDE_BEHAVIOR_SETTING,
 	DSH_AGENT_WINDOW_CLOSE_BEHAVIOR_SETTING,
 	DSH_AGENT_WINDOW_MODE_SETTING,
+	DshAgentSwitchToIdeBehavior,
 	DshAgentWindowCloseBehavior
 } from '../../../../platform/dshAgent/common/dshAgent.js';
 
@@ -124,6 +126,19 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 			description: localize(
 				'tscode.agentWindowStartup.description',
 				"Window opened when the client is launched from the desktop (double-click). Explicit files, folders, links and command-line arguments take precedence."
+			)
+		},
+		[DSH_AGENT_SWITCH_TO_IDE_BEHAVIOR_SETTING]: {
+			type: 'string',
+			enum: [DshAgentSwitchToIdeBehavior.Reload, DshAgentSwitchToIdeBehavior.NewWindow],
+			enumDescriptions: [
+				localize('tscode.agentWindowSwitchToIdeBehavior.reload', "Reuse the existing IDE window: focus it when it already has the same working directory, otherwise reload it with the dsh working directory."),
+				localize('tscode.agentWindowSwitchToIdeBehavior.newWindow', "Open a new IDE window with the dsh working directory when no existing IDE window already has that directory.")
+			],
+			default: DshAgentSwitchToIdeBehavior.Reload,
+			description: localize(
+				'tscode.agentWindowSwitchToIdeBehavior.description',
+				"Controls how switching from the dsh Agent window to the IDE handles an existing IDE window with a different working directory."
 			)
 		},
 		[AGENT_WINDOW_REMEMBER_LAST_SETTING]: {

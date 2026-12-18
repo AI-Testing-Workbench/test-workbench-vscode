@@ -23,6 +23,7 @@ window.__ModuleLoader__.load({ id: 'dsh-client-tscode', factory: (require) => {
   const CONTEXT_EVENT = 'tscode-agent-context'
   let bridge
   let context
+  let clientCtx
   let disposers = []
 
   const LABELS = {
@@ -100,6 +101,30 @@ window.__ModuleLoader__.load({ id: 'dsh-client-tscode', factory: (require) => {
   function translate(key) {
     const lang = (context && typeof context.locale === 'string' && context.locale) || navigator.language || ''
     return lang.toLowerCase().startsWith('zh') ? LABELS[key].zh : LABELS[key].en
+  }
+
+  function readServiceSnapshot(name) {
+    const service = clientCtx && typeof clientCtx.get === 'function' ? clientCtx.get(name) : undefined
+    return service && service.list && typeof service.list.getSnapshot === 'function' ? service.list.getSnapshot() : undefined
+  }
+
+  function currentWorkingDirectory() {
+    try {
+      const sessionList = readServiceSnapshot('sessions')
+      const rows = sessionList && sessionList.byId ? Object.values(sessionList.byId) : []
+      const current = rows.find(row => row && row.retainedBy && (row.retainedBy.mainView ?? 0) > 0)
+      if (current && typeof current.cwd === 'string' && current.cwd.length > 0) return current.cwd
+      if (current && current.id) {
+        const workspaceList = readServiceSnapshot('workspaces')
+        const items = workspaceList && Array.isArray(workspaceList.items) ? workspaceList.items : []
+        const owner = items.find(item => item && Array.isArray(item.sessionIds) && item.sessionIds.includes(current.id))
+        if (owner && typeof owner.path === 'string' && owner.path.length > 0) return owner.path
+      }
+      if (context && Array.isArray(context.workspaceFolders) && typeof context.workspaceFolders[0] === 'string' && context.workspaceFolders[0].length > 0) {
+        return context.workspaceFolders[0]
+      }
+    } catch (_error) { /* dsh services may not be ready yet */ }
+    return undefined
   }
 
   function safeBridge() {
@@ -184,7 +209,7 @@ html:has([data-slot="conversation.session.header.utilities"]) .tscode-switch-to-
       const activeBridge = safeBridge()
       if (!activeBridge || typeof activeBridge.switchToIde !== 'function' || busy) return
       setBusy(true)
-      Promise.resolve(activeBridge.switchToIde()).catch(function () { /* keep the current window usable */ }).finally(function () { setBusy(false) })
+      Promise.resolve(activeBridge.switchToIde(currentWorkingDirectory())).catch(function () { /* keep the current window usable */ }).finally(function () { setBusy(false) })
     }, [busy])
     const title = translate('switchToIdeTitle')
     return h('button', {
@@ -207,6 +232,7 @@ html:has([data-slot="conversation.session.header.utilities"]) .tscode-switch-to-
   }
 
   function apply(ctx) {
+    clientCtx = ctx
     if (ctx && typeof ctx.effect === 'function') {
       ctx.effect(function () { arm(); return disarm })
     } else {
@@ -241,7 +267,7 @@ html:has([data-slot="conversation.session.header.utilities"]) .tscode-switch-to-
       switchToIde: function () {
         const activeBridge = safeBridge()
         return activeBridge && typeof activeBridge.switchToIde === 'function'
-          ? activeBridge.switchToIde()
+          ? activeBridge.switchToIde(currentWorkingDirectory())
           : Promise.resolve(false)
       }
     }
