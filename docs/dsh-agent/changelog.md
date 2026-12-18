@@ -4,6 +4,14 @@ This file records changes to the dsh Agent integration. Code changes follow the
 repository's `test-workbench_change` marker convention; this file is the
 human-readable counterpart.
 
+## 2026-12-18 — Switch back to the IDE from the dsh window
+
+- The dsh window now exposes an "Open IDE" button in the dsh conversation
+  header utilities, with a top-right shell overlay fallback for sessionless,
+  new-session and non-conversation pages. Clicking it focuses an existing IDE
+  window (or opens one with the current workspace folder) without hiding or
+  destroying the dsh window.
+
 ## 2026-12-18 — Keep the dsh window independent from IDE windows
 
 - The dsh Agent window now registers a lifecycle keep-alive so closing the last

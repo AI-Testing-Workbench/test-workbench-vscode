@@ -98,6 +98,8 @@ export interface IDshAgentMainService {
 	openWindow(): Promise<void>;
 	/** Close the Agent window according to the configured close behavior. */
 	closeWindow(): Promise<void>;
+	/** Switch from the dsh Agent window back to the IDE window. */
+	switchToIde(): Promise<boolean>;
 	/** Current Agent status for command and settings surfaces. */
 	getStatus(): Promise<IDshAgentStatusInfo>;
 	/** Latest IDE context pushed by the workbench. */
@@ -170,6 +172,7 @@ export const enum DshAgentIpcChannel {
 	PickDirectory = 'dsh-agent:bridge:pick-directory',
 	Status = 'dsh-agent:bridge:status',
 	Ready = 'dsh-agent:bridge:ready',
+	SwitchToIde = 'dsh-agent:bridge:switch-to-ide',
 	ThemeChanged = 'dsh-agent:bridge:theme-changed'
 }
 

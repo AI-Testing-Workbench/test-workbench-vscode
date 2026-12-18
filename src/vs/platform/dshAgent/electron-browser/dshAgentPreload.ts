@@ -175,7 +175,8 @@
 		},
 		revealInExplorer: (path: string) => isString(path, 4096) ? ipcRenderer.invoke('dsh-agent:bridge:reveal', path) : Promise.resolve(false),
 		onThemeChanged: (listener: (dark: boolean) => void) => addListener(themeListeners, listener),
-		reportReady: () => ipcRenderer.invoke('dsh-agent:bridge:ready')
+		reportReady: () => ipcRenderer.invoke('dsh-agent:bridge:ready'),
+		switchToIde: () => ipcRenderer.invoke('dsh-agent:bridge:switch-to-ide')
 	});
 
 	// Fallback integration: dsh renders workspace file links as buttons whose title

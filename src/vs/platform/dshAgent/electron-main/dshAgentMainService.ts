@@ -8,6 +8,7 @@
 import { app, dialog, ipcMain, IpcMainEvent, IpcMainInvokeEvent, nativeTheme, session, Session } from 'electron';
 import { Emitter } from '../../../base/common/event.js';
 import { Disposable, IDisposable, MutableDisposable, toDisposable } from '../../../base/common/lifecycle.js';
+import { URI } from '../../../base/common/uri.js';
 import { FileAccess } from '../../../base/common/network.js';
 import { localize } from '../../../nls.js';
 import { IConfigurationService } from '../../configuration/common/configuration.js';
@@ -17,7 +18,7 @@ import { ILogService } from '../../log/common/log.js';
 import { IProductService } from '../../product/common/productService.js';
 import { ITelemetryService } from '../../telemetry/common/telemetry.js';
 import { ICodeWindow } from '../../window/electron-main/window.js';
-import { IWindowsMainService } from '../../windows/electron-main/windows.js';
+import { IWindowsMainService, OpenContext } from '../../windows/electron-main/windows.js';
 import {
 	checkDshAgentWorkspaceTrust,
 	computeDshAgentRestartDelay,
@@ -211,7 +212,37 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 	}
 
 	async closeWindow(): Promise<void> {
-		const window = this.window;
+		this.closeOrHideWindow(this.window);
+	}
+
+	async switchToIde(): Promise<boolean> {
+		const ide = this.ideWindow();
+		if (ide) {
+			ide.focus();
+			return true;
+		}
+		const folder = this.context.workspaceFolders[0];
+		try {
+			const windows = folder
+				? await this.windowsMainService.open({
+					context: OpenContext.MENU,
+					cli: this.environmentMainService.args,
+					urisToOpen: [{ folderUri: URI.file(folder) }],
+					forceNewWindow: true
+				})
+				: await this.windowsMainService.openEmptyWindow({ context: OpenContext.MENU });
+			if (windows.length === 0) {
+				return false;
+			}
+			windows[0].focus();
+			return true;
+		} catch (error) {
+			this.logService.error('[dshAgent] could not open the IDE window', error);
+			return false;
+		}
+	}
+
+	private closeOrHideWindow(window: DshAgentWindow | undefined): void {
 		if (!window || window.isDestroyed()) {
 			return;
 		}
@@ -656,6 +687,10 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 		this.handle(DshAgentIpcChannel.Ready, event => {
 			this.assertBridgeSender(event);
 			return true;
+		});
+		this.handle(DshAgentIpcChannel.SwitchToIde, async event => {
+			this.assertBridgeSender(event);
+			return this.switchToIde();
 		});
 		ipcMain.on('dsh-agent:bridge:host-origin', (event: IpcMainEvent) => {
 			event.returnValue = this.isBridgeSender(event) ? this.proxyTarget?.origin : undefined;
