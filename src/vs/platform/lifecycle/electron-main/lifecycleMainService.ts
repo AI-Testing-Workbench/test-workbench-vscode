@@ -7,7 +7,7 @@ import electron from 'electron';
 import { validatedIpcMain } from '../../../base/parts/ipc/electron-main/ipcMain.js';
 import { Barrier, Promises, timeout } from '../../../base/common/async.js';
 import { Emitter, Event } from '../../../base/common/event.js';
-import { Disposable, DisposableStore } from '../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore, IDisposable, toDisposable } from '../../../base/common/lifecycle.js';
 import { isMacintosh, isWindows } from '../../../base/common/platform.js';
 import { cwd } from '../../../base/common/process.js';
 import { assertReturnsDefined } from '../../../base/common/types.js';
@@ -139,6 +139,12 @@ export interface ILifecycleMainService {
 	registerAuxWindow(auxWindow: IAuxiliaryWindow): void;
 
 	/**
+	 * Register a non-code window (e.g. the dsh Agent window) that keeps the
+	 * application alive while the returned disposable is not disposed.
+	 */
+	registerKeepAlive(): IDisposable;
+
+	/**
 	 * Reload a window. All lifecycle event handlers are triggered.
 	 */
 	reload(window: ICodeWindow, cli?: NativeParsedArgs): Promise<void>;
@@ -240,6 +246,7 @@ export class LifecycleMainService extends Disposable implements ILifecycleMainSe
 	private readonly windowToCloseRequest = new Set<number>();
 	private oneTimeListenerTokenGenerator = 0;
 	private windowCounter = 0;
+	private keepAliveCounter = 0;
 
 	private pendingQuitPromise: Promise<boolean> | undefined = undefined;
 	private pendingQuitPromiseResolve: { (veto: boolean): void } | undefined = undefined;
@@ -291,7 +298,7 @@ export class LifecycleMainService extends Disposable implements ILifecycleMainSe
 			// macOS: can run without any window open. in that case we fire
 			// the onWillShutdown() event directly because there is no veto
 			// to be expected.
-			if (isMacintosh && this.windowCounter === 0) {
+			if (isMacintosh && this.windowCounter === 0 && this.keepAliveCounter === 0) {
 				this.fireOnWillShutdown(ShutdownReason.QUIT);
 			}
 		};
@@ -418,6 +425,21 @@ export class LifecycleMainService extends Disposable implements ILifecycleMainSe
 		await barrier.wait();
 	}
 
+	registerKeepAlive(): IDisposable {
+		this.keepAliveCounter++;
+		let disposed = false;
+		return toDisposable(() => {
+			if (disposed) {
+				return;
+			}
+			disposed = true;
+			this.keepAliveCounter--;
+			if (this.keepAliveCounter === 0 && this.windowCounter === 0 && (!isMacintosh || this._quitRequested)) {
+				this.fireOnWillShutdown(ShutdownReason.QUIT);
+			}
+		});
+	}
+
 	registerWindow(window: ICodeWindow): void {
 		const windowListeners = new DisposableStore();
 
@@ -468,8 +490,10 @@ export class LifecycleMainService extends Disposable implements ILifecycleMainSe
 
 			// if there are no more code windows opened, fire the onWillShutdown event, unless
 			// we are on macOS where it is perfectly fine to close the last window and
-			// the application continues running (unless quit was actually requested)
-			if (this.windowCounter === 0 && (!isMacintosh || this._quitRequested)) {
+			// the application continues running (unless quit was actually requested).
+			// A standalone keep-alive window (e.g. the dsh Agent window) also keeps the
+			// application alive independently of the IDE windows.
+			if (this.windowCounter === 0 && this.keepAliveCounter === 0 && (!isMacintosh || this._quitRequested)) {
 				this.fireOnWillShutdown(ShutdownReason.QUIT);
 			}
 		}));

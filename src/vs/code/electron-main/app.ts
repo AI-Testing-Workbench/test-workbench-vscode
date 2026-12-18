@@ -103,7 +103,14 @@ import { ICodeWindow } from '../../platform/window/electron-main/window.js';
 import { WindowsMainService } from '../../platform/windows/electron-main/windowsMainService.js';
 // test-workbench_change start
 import { DshAgentMainService } from '../../platform/dshAgent/electron-main/dshAgentMainService.js';
-import { DSH_AGENT_MAIN_CHANNEL } from '../../platform/dshAgent/common/dshAgent.js';
+import {
+	AGENT_WINDOW_LAST_CLOSED_TYPE_STATE_KEY,
+	AGENT_WINDOW_REMEMBER_LAST_SETTING,
+	AGENT_WINDOW_STARTUP_SETTING,
+	AgentWindowStartup,
+	DSH_AGENT_MAIN_CHANNEL,
+	resolveEffectiveAgentWindowStartup
+} from '../../platform/dshAgent/common/dshAgent.js';
 // test-workbench_change end
 import { ActiveWindowManager } from '../../platform/windows/node/windowTracker.js';
 import { hasWorkspaceFileExtension } from '../../platform/workspace/common/workspace.js';
@@ -1527,6 +1534,19 @@ export class CodeApplication extends Disposable {
 		const windowsMainService = this.windowsMainService = accessor.get(IWindowsMainService);
 		this.auxiliaryWindowsMainService = accessor.get(IAuxiliaryWindowsMainService);
 
+		// test-workbench_change start — remember the last closed window type
+		const recordWindowType = (window: ICodeWindow) => {
+			this.stateService.setItem(AGENT_WINDOW_LAST_CLOSED_TYPE_STATE_KEY, window.config?.isSessionsWindow ? AgentWindowStartup.Native : AgentWindowStartup.Ide);
+		};
+		this._register(this.lifecycleMainService.onBeforeCloseWindow(recordWindowType));
+		this._register(windowsMainService.onDidDestroyWindow(recordWindowType));
+		if (this.dshAgentMainService) {
+			this._register(this.dshAgentMainService.onDidCloseWindow(() => {
+				this.stateService.setItem(AGENT_WINDOW_LAST_CLOSED_TYPE_STATE_KEY, AgentWindowStartup.Dsh);
+			}));
+		}
+		// test-workbench_change end
+
 		const context = isLaunchedFromCli(process.env) ? OpenContext.CLI : OpenContext.DESKTOP;
 		const args = this.environmentMainService.args;
 
@@ -1610,6 +1630,34 @@ export class CodeApplication extends Disposable {
 		const remoteAuthority = args.remote || undefined;
 		const forceProfile = args.profile;
 		const forceTempProfile = args['profile-temp'];
+
+		// test-workbench_change start — honor the configured startup window when launched without explicit targets
+		if (!hasCliArgs && !hasFolderURIs && !hasFileURIs
+			&& macOpenFiles.length === 0
+			&& args['new-window'] !== true
+			&& !forceProfile && !forceTempProfile) {
+			const startupWindow = resolveEffectiveAgentWindowStartup(
+				this.configurationService.getValue(AGENT_WINDOW_STARTUP_SETTING),
+				this.configurationService.getValue(AGENT_WINDOW_REMEMBER_LAST_SETTING),
+				this.stateService.getItem<string>(AGENT_WINDOW_LAST_CLOSED_TYPE_STATE_KEY)
+			);
+			if (startupWindow === AgentWindowStartup.Native) {
+				return windowsMainService.openAgentsWindow({
+					context,
+					cli: args,
+					initialStartup: true
+				});
+			}
+			if (startupWindow === AgentWindowStartup.Dsh && this.dshAgentMainService) {
+				try {
+					await this.dshAgentMainService.openWindow();
+					return [];
+				} catch (error) {
+					this.logService.error('[dshAgent] failed to open the startup dsh Agent window; falling back to the IDE window', error);
+				}
+			}
+		}
+		// test-workbench_change end
 
 		// Started without file/folder arguments
 		if (!hasCliArgs && !hasFolderURIs && !hasFileURIs) {

@@ -4,6 +4,31 @@ This file records changes to the dsh Agent integration. Code changes follow the
 repository's `test-workbench_change` marker convention; this file is the
 human-readable counterpart.
 
+## 2026-12-18 — Keep the dsh window independent from IDE windows
+
+- The dsh Agent window now registers a lifecycle keep-alive so closing the last
+  IDE window on Windows/Linux no longer triggers app shutdown and destroys the
+  dsh window. The IDE window still unloads normally, terminating its extension
+  host/plugins, while the dsh window and its Host process remain open.
+- Stopping the dsh Host is now shared across concurrent stop/shutdown calls so
+  closing the dsh window reliably terminates the Host process.
+
+## 2026-12-17 — Agent window policy settings
+
+- Added an "Agent Window" settings section grouping the agent window policies:
+  - `tscode.agentWindowMode` (`native` | `dsh`, default `dsh`).
+  - `tscode.agentWindowStartup` (`ide` | `native` | `dsh`, default `ide`) —
+    selects the window opened on a desktop double-click launch.
+  - `tscode.agentWindowCloseBehavior` (`destroy` | `hide`, default `destroy`) —
+    closing the dsh window now destroys it and stops the Host process by default;
+    `hide` keeps the previous hide-and-keep-running behavior.
+  - `tscode.agentWindowRememberLast` (boolean, default `false`) — when enabled,
+    the type of the last closed window (IDE, native Agents window or dsh Agent
+    window) is persisted and takes precedence over `tscode.agentWindowStartup`
+    on the next launch.
+- Explicit files/folders, protocol links and command-line arguments still take
+  precedence over the startup window policy.
+
 ## 2026-12-17 — Agent window mode control
 
 - Added `tscode.agentWindowMode` (`native` | `dsh`, default `dsh`).

@@ -9,9 +9,12 @@ import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { isWindows } from '../../../../base/common/platform.js';
 import {
+	AgentWindowMode,
+	AgentWindowStartup,
 	checkDshAgentWorkspaceTrust,
 	computeDshAgentRestartDelay,
 	createEmptyDshAgentContext,
+	DshAgentWindowCloseBehavior,
 	isAbsolutePath,
 	isAllowedDshAgentNavigation,
 	isLoopbackHttpUrl,
@@ -22,8 +25,12 @@ import {
 	redactDshAgentLog,
 	renderDshAgentErrorDocument,
 	renderDshAgentLoadingDocument,
+	resolveAgentWindowMode,
+	resolveAgentWindowStartup,
 	resolveDshAgentEnabled,
 	resolveDshAgentRequestPath,
+	resolveEffectiveAgentWindowStartup,
+	resolveDshAgentWindowCloseBehavior,
 	validateOpenDiffRequest,
 	validateOpenFileRequest
 } from '../../common/dshAgent.js';
@@ -84,6 +91,32 @@ suite('dsh Agent protocol helpers', () => {
 		assert.strictEqual(resolveDshAgentEnabled({ ...base, environmentDisabled: true }), false);
 		assert.strictEqual(resolveDshAgentEnabled({ ...base, settingEnabled: false }), false);
 		assert.strictEqual(resolveDshAgentEnabled({ ...base, productEnabled: undefined }), true);
+	});
+
+	test('normalizes the Agent window policy settings', () => {
+		assert.strictEqual(resolveAgentWindowMode('dsh'), AgentWindowMode.Dsh);
+		assert.strictEqual(resolveAgentWindowMode('native'), AgentWindowMode.Native);
+		assert.strictEqual(resolveAgentWindowMode(undefined), AgentWindowMode.Dsh);
+		assert.strictEqual(resolveAgentWindowMode('unknown'), AgentWindowMode.Dsh);
+		assert.strictEqual(resolveAgentWindowStartup('ide'), AgentWindowStartup.Ide);
+		assert.strictEqual(resolveAgentWindowStartup('native'), AgentWindowStartup.Native);
+		assert.strictEqual(resolveAgentWindowStartup('dsh'), AgentWindowStartup.Dsh);
+		assert.strictEqual(resolveAgentWindowStartup(undefined), AgentWindowStartup.Ide);
+		assert.strictEqual(resolveAgentWindowStartup('unknown'), AgentWindowStartup.Ide);
+		assert.strictEqual(resolveDshAgentWindowCloseBehavior('destroy'), DshAgentWindowCloseBehavior.Destroy);
+		assert.strictEqual(resolveDshAgentWindowCloseBehavior('hide'), DshAgentWindowCloseBehavior.Hide);
+		assert.strictEqual(resolveDshAgentWindowCloseBehavior(undefined), DshAgentWindowCloseBehavior.Destroy);
+		assert.strictEqual(resolveDshAgentWindowCloseBehavior('unknown'), DshAgentWindowCloseBehavior.Destroy);
+	});
+
+	test('remember-last overrides the startup window when enabled', () => {
+		assert.strictEqual(resolveEffectiveAgentWindowStartup('ide', true, 'dsh'), AgentWindowStartup.Dsh);
+		assert.strictEqual(resolveEffectiveAgentWindowStartup('ide', true, 'native'), AgentWindowStartup.Native);
+		assert.strictEqual(resolveEffectiveAgentWindowStartup('ide', true, 'ide'), AgentWindowStartup.Ide);
+		assert.strictEqual(resolveEffectiveAgentWindowStartup('native', true, undefined), AgentWindowStartup.Native);
+		assert.strictEqual(resolveEffectiveAgentWindowStartup('native', true, 'invalid'), AgentWindowStartup.Native);
+		assert.strictEqual(resolveEffectiveAgentWindowStartup('dsh', false, 'ide'), AgentWindowStartup.Dsh);
+		assert.strictEqual(resolveEffectiveAgentWindowStartup('native', undefined, 'dsh'), AgentWindowStartup.Native);
 	});
 
 	test('requires trust only when a workspace folder is open', () => {

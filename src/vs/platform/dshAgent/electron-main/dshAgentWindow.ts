@@ -11,7 +11,7 @@ import { isMacintosh } from '../../../base/common/platform.js';
 import { URI } from '../../../base/common/uri.js';
 import { localize } from '../../../nls.js';
 import { ILogService } from '../../log/common/log.js';
-import { DSH_AGENT_ORIGIN, IDshAgentContext, redactDshAgentLog } from '../common/dshAgent.js';
+import { DSH_AGENT_ORIGIN, DshAgentWindowCloseBehavior, IDshAgentContext, redactDshAgentLog } from '../common/dshAgent.js';
 
 /** Options for the dedicated Agent window. */
 export interface IDshAgentWindowOptions {
@@ -20,15 +20,18 @@ export interface IDshAgentWindowOptions {
 	readonly hostOrigin: string | undefined;
 	readonly locale: string;
 	readonly isQuitting: () => boolean;
+	readonly closeBehavior: () => DshAgentWindowCloseBehavior;
 	readonly logService: ILogService;
 	readonly onClosedByUser: () => void;
+	readonly onDestroyed: () => void;
 	readonly onRendererGone: (reason: string) => void;
 }
 
 /**
  * One BrowserWindow that hosts the dsh web frontend.
  * The window is a singleton owned by {@link DshAgentMainService}; closing it
- * hides it so an in-flight Agent turn is not interrupted.
+ * either destroys it together with the Host process or hides it, according to
+ * the configured close behavior.
  */
 export class DshAgentWindow extends Disposable {
 
@@ -73,13 +76,13 @@ export class DshAgentWindow extends Disposable {
 
 		this._register({
 			dispose: () => {
-				if (this.browserWindow.isDestroyed()) {
-					return;
-				}
 				if (this.debuggerAttached) {
 					try { this.browserWindow.webContents.debugger.detach(); } catch { /* already detached */ }
+					this.debuggerAttached = false;
 				}
-				this.browserWindow.destroy();
+				if (!this.browserWindow.isDestroyed()) {
+					this.browserWindow.destroy();
+				}
 			}
 		});
 
@@ -89,13 +92,16 @@ export class DshAgentWindow extends Disposable {
 		this.installRendererDiagnostics(webContents);
 		this.browserWindow.on('close', event => {
 			if (!options.isQuitting() && !this.browserWindow.isDestroyed()) {
-				event.preventDefault();
-				this.browserWindow.hide();
 				options.onClosedByUser();
+				if (options.closeBehavior() === DshAgentWindowCloseBehavior.Hide) {
+					event.preventDefault();
+					this.browserWindow.hide();
+				}
 			}
 		});
 		this.browserWindow.on('closed', () => {
-			// Nothing else owns the window after destruction.
+			this.dispose();
+			options.onDestroyed();
 		});
 
 		webContents.setWindowOpenHandler(({ url }) => {
@@ -316,6 +322,13 @@ export class DshAgentWindow extends Disposable {
 	hide(): void {
 		if (!this.browserWindow.isDestroyed()) {
 			this.browserWindow.hide();
+		}
+	}
+
+	/** Destroy the window and its renderer. */
+	destroy(): void {
+		if (!this.browserWindow.isDestroyed()) {
+			this.browserWindow.destroy();
 		}
 	}
 

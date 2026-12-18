@@ -10,7 +10,15 @@ import { IConfigurationRegistry, Extensions as ConfigurationExtensions } from '.
 import { workbenchConfigurationNodeBase } from '../../../common/configuration.js';
 import { localize } from '../../../../nls.js';
 import product from '../../../../platform/product/common/product.js';
-import { AgentWindowMode, DSH_AGENT_WINDOW_MODE_SETTING } from '../../../../platform/dshAgent/common/dshAgent.js';
+import {
+	AGENT_WINDOW_REMEMBER_LAST_SETTING,
+	AGENT_WINDOW_STARTUP_SETTING,
+	AgentWindowMode,
+	AgentWindowStartup,
+	DSH_AGENT_WINDOW_CLOSE_BEHAVIOR_SETTING,
+	DSH_AGENT_WINDOW_MODE_SETTING,
+	DshAgentWindowCloseBehavior
+} from '../../../../platform/dshAgent/common/dshAgent.js';
 
 // test-workbench_change start
 /**
@@ -81,7 +89,16 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 				'tscode.useIntegratedBrowserByDefault',
 				'When enabled, all HTTP/HTTPS links will open in the Integrated Browser by default instead of the external browser.'
 			)
-		},
+		}
+	}
+});
+
+// test-workbench_change start - Agent window policy settings
+Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerConfiguration({
+	id: 'tscodeAgentWindow',
+	title: localize('tscode.agentWindow.policyTitle', "Agent Window"),
+	type: 'object',
+	properties: {
 		[DSH_AGENT_WINDOW_MODE_SETTING]: {
 			type: 'string',
 			enum: [AgentWindowMode.Native, AgentWindowMode.Dsh],
@@ -94,9 +111,45 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 				'tscode.agentWindowMode.description',
 				"Controls which Agent window the IDE's 'Open in Agents' entry switches to. 'native' opens the built-in Agents window; 'dsh' opens the dsh Agent window."
 			)
+		},
+		[AGENT_WINDOW_STARTUP_SETTING]: {
+			type: 'string',
+			enum: [AgentWindowStartup.Ide, AgentWindowStartup.Native, AgentWindowStartup.Dsh],
+			enumDescriptions: [
+				localize('tscode.agentWindowStartup.ide', "Open the IDE window."),
+				localize('tscode.agentWindowStartup.native', "Open the built-in Agents window."),
+				localize('tscode.agentWindowStartup.dsh', "Open the dsh Agent window.")
+			],
+			default: AgentWindowStartup.Ide,
+			description: localize(
+				'tscode.agentWindowStartup.description',
+				"Window opened when the client is launched from the desktop (double-click). Explicit files, folders, links and command-line arguments take precedence."
+			)
+		},
+		[AGENT_WINDOW_REMEMBER_LAST_SETTING]: {
+			type: 'boolean',
+			default: false,
+			description: localize(
+				'tscode.agentWindowRememberLast.description',
+				"When enabled, the last closed window type (IDE, native Agents window or dsh Agent window) is remembered and used on the next launch instead of 'tscode.agentWindowStartup'."
+			)
+		},
+		[DSH_AGENT_WINDOW_CLOSE_BEHAVIOR_SETTING]: {
+			type: 'string',
+			enum: [DshAgentWindowCloseBehavior.Destroy, DshAgentWindowCloseBehavior.Hide],
+			enumDescriptions: [
+				localize('tscode.agentWindowCloseBehavior.destroy', "Destroy the dsh window and stop its Host process."),
+				localize('tscode.agentWindowCloseBehavior.hide', "Hide the dsh window and keep its Host process running in the background.")
+			],
+			default: DshAgentWindowCloseBehavior.Destroy,
+			description: localize(
+				'tscode.agentWindowCloseBehavior.description',
+				"Controls what happens when the dsh Agent window is closed."
+			)
 		}
 	}
 });
+// test-workbench_change end
 
 // Register TSCode default configuration
 Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerDefaultConfigurations([{

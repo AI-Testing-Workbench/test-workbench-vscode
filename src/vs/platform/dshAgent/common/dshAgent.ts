@@ -27,14 +27,55 @@ export const DSH_AGENT_LOG_DIRECTORY = 'dsh-agent';
 export const DSH_AGENT_DEFAULT_PROFILE = 'web';
 /** Setting id controlling which Agent window the IDE switches to. */
 export const DSH_AGENT_WINDOW_MODE_SETTING = 'tscode.agentWindowMode';
+/** Setting id controlling which window opens when the client is launched from the desktop. */
+export const AGENT_WINDOW_STARTUP_SETTING = 'tscode.agentWindowStartup';
+/** Setting id controlling what happens to the dsh window and Host when its window is closed. */
+export const DSH_AGENT_WINDOW_CLOSE_BEHAVIOR_SETTING = 'tscode.agentWindowCloseBehavior';
+/** Setting id controlling whether the last closed window type overrides the startup window setting. */
+export const AGENT_WINDOW_REMEMBER_LAST_SETTING = 'tscode.agentWindowRememberLast';
+/** State service key storing the last closed window type. */
+export const AGENT_WINDOW_LAST_CLOSED_TYPE_STATE_KEY = 'tscode.agentWindow.lastClosedType';
 /** Agent window implementation selected by the user. */
 export const enum AgentWindowMode {
 	Native = 'native',
 	Dsh = 'dsh'
 }
+/** Window entered when the client is launched from the desktop. */
+export const enum AgentWindowStartup {
+	Ide = 'ide',
+	Native = 'native',
+	Dsh = 'dsh'
+}
+/** What closing the dsh Agent window does to the Host process. */
+export const enum DshAgentWindowCloseBehavior {
+	Destroy = 'destroy',
+	Hide = 'hide'
+}
 /** Normalize the configured Agent window mode; unknown values fall back to the default (dsh). */
 export function resolveAgentWindowMode(value: unknown): AgentWindowMode {
 	return value === AgentWindowMode.Native ? AgentWindowMode.Native : AgentWindowMode.Dsh;
+}
+/** Parse a stored or configured startup window; returns undefined for unknown values. */
+export function parseAgentWindowStartup(value: unknown): AgentWindowStartup | undefined {
+	return value === AgentWindowStartup.Ide || value === AgentWindowStartup.Native || value === AgentWindowStartup.Dsh ? value : undefined;
+}
+/** Normalize the configured startup window; unknown values fall back to the IDE window. */
+export function resolveAgentWindowStartup(value: unknown): AgentWindowStartup {
+	return parseAgentWindowStartup(value) ?? AgentWindowStartup.Ide;
+}
+/** Resolve the effective startup window, honoring "remember last closed window" when enabled. */
+export function resolveEffectiveAgentWindowStartup(configuredStartup: unknown, rememberLast: unknown, lastClosedType: unknown): AgentWindowStartup {
+	if (rememberLast === true) {
+		const last = parseAgentWindowStartup(lastClosedType);
+		if (last) {
+			return last;
+		}
+	}
+	return resolveAgentWindowStartup(configuredStartup);
+}
+/** Normalize the configured dsh close behavior; unknown values fall back to destroying the Host. */
+export function resolveDshAgentWindowCloseBehavior(value: unknown): DshAgentWindowCloseBehavior {
+	return value === DshAgentWindowCloseBehavior.Hide ? DshAgentWindowCloseBehavior.Hide : DshAgentWindowCloseBehavior.Destroy;
 }
 /** Maximum length accepted for a filesystem path crossing the bridge. */
 export const DSH_AGENT_MAX_PATH_LENGTH = 4096;
@@ -55,7 +96,7 @@ export const enum DshAgentStatus {
 export interface IDshAgentMainService {
 	/** Show (or focus) the Agent window, starting the Host on first use. */
 	openWindow(): Promise<void>;
-	/** Hide the Agent window without stopping the Host. */
+	/** Close the Agent window according to the configured close behavior. */
 	closeWindow(): Promise<void>;
 	/** Current Agent status for command and settings surfaces. */
 	getStatus(): Promise<IDshAgentStatusInfo>;

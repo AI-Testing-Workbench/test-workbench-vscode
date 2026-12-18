@@ -5,6 +5,7 @@
 
 import { Promises } from '../../../base/common/async.js';
 import { Event, Emitter } from '../../../base/common/event.js';
+import { IDisposable } from '../../../base/common/lifecycle.js';
 import { IAuxiliaryWindow } from '../../auxiliaryWindow/electron-main/auxiliaryWindow.js';
 import { NativeParsedArgs } from '../../environment/common/argv.js';
 import { ILifecycleMainService, IRelaunchHandler, LifecycleMainPhase, ShutdownEvent, ShutdownReason } from '../../lifecycle/electron-main/lifecycleMainService.js';
@@ -43,6 +44,7 @@ export class TestLifecycleMainService implements ILifecycleMainService {
 
 	registerWindow(window: ICodeWindow): void { }
 	registerAuxWindow(auxWindow: IAuxiliaryWindow): void { }
+	registerKeepAlive(): IDisposable { return { dispose() { } }; }
 	async reload(window: ICodeWindow, cli?: NativeParsedArgs): Promise<void> { }
 	async unload(window: ICodeWindow, reason: UnloadReason): Promise<boolean> { return true; }
 	setRelaunchHandler(handler: IRelaunchHandler): void { }

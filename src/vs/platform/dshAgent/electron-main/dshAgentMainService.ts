@@ -6,7 +6,8 @@
 // test-workbench_change - new file
 
 import { app, dialog, ipcMain, IpcMainEvent, IpcMainInvokeEvent, nativeTheme, session, Session } from 'electron';
-import { Disposable, toDisposable } from '../../../base/common/lifecycle.js';
+import { Emitter } from '../../../base/common/event.js';
+import { Disposable, IDisposable, MutableDisposable, toDisposable } from '../../../base/common/lifecycle.js';
 import { FileAccess } from '../../../base/common/network.js';
 import { localize } from '../../../nls.js';
 import { IConfigurationService } from '../../configuration/common/configuration.js';
@@ -25,9 +26,11 @@ import {
 	DSH_AGENT_DEFAULT_PROFILE,
 	DSH_AGENT_ORIGIN,
 	DSH_AGENT_PARTITION,
+	DSH_AGENT_WINDOW_CLOSE_BEHAVIOR_SETTING,
 	DshAgentIpcChannel,
 	DshAgentRendererChannel,
 	DshAgentStatus,
+	DshAgentWindowCloseBehavior,
 	IDshAgentContext,
 	IDshAgentMainService,
 	IDshAgentOpenDiffRequest,
@@ -35,6 +38,7 @@ import {
 	IDshAgentStatusInfo,
 	normalizeDshAgentContext,
 	resolveBridgePath,
+	resolveDshAgentWindowCloseBehavior,
 	resolveDshAgentEnabled,
 	validateOpenDiffRequest,
 	validateOpenFileRequest
@@ -66,6 +70,10 @@ const STARTING_MESSAGE = localize('dshAgent.starting', "Starting dsh Agent…");
 export class DshAgentMainService extends Disposable implements IDshAgentMainService, IDshAgentProtocolTarget {
 
 	private window: DshAgentWindow | undefined;
+	private readonly windowDisposable = this._register(new MutableDisposable<DshAgentWindow>());
+	private readonly windowKeepAlive = this._register(new MutableDisposable<IDisposable>());
+	private readonly _onDidCloseWindow = this._register(new Emitter<void>());
+	readonly onDidCloseWindow = this._onDidCloseWindow.event;
 	private host: DshAgentHostProcess | undefined;
 	private hostReady: IDshAgentHostReady | undefined;
 	private proxyTarget: IDshAgentProxyTarget | undefined;
@@ -84,6 +92,7 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 	private profileInfo: IDshAgentProfileInfo | undefined;
 	private hostWorkspace: string | undefined;
 	private quitting = false;
+	private hostStopPromise: Promise<void> | undefined;
 	private windowOpenedAt: number | undefined;
 	private startingWorkspace: string | undefined;
 	private prewarmAttempted = false;
@@ -202,7 +211,15 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 	}
 
 	async closeWindow(): Promise<void> {
-		this.window?.hide();
+		const window = this.window;
+		if (!window || window.isDestroyed()) {
+			return;
+		}
+		if (this.closeBehavior() === DshAgentWindowCloseBehavior.Hide) {
+			window.hide();
+			return;
+		}
+		window.destroy();
 	}
 
 	async getStatus(): Promise<IDshAgentStatusInfo> {
@@ -293,23 +310,30 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 			return this.window;
 		}
 		const session = this.ensureSession();
-		this.window = this._register(new DshAgentWindow({
+		this.window = this.windowDisposable.value = new DshAgentWindow({
 			preload: FileAccess.asFileUri('vs/platform/dshAgent/electron-browser/dshAgentPreload.js').fsPath,
 			session,
 			hostOrigin: this.proxyTarget?.origin,
 			locale: this.context.locale,
 			isQuitting: () => this.quitting,
+			closeBehavior: () => this.closeBehavior(),
 			logService: this.logService,
 			onClosedByUser: () => {
 				if (this.windowOpenedAt !== undefined) {
 					this.telemetryService.publicLog('dshAgentWindowClosed', { uptimeMs: Date.now() - this.windowOpenedAt });
 				}
+				this._onDidCloseWindow.fire();
+			},
+			onDestroyed: () => {
+				this.handleWindowDestroyed();
 			},
 			onRendererGone: reason => {
 				this.logService.error(`[dshAgent] renderer gone: ${reason}`);
 				void this.writeCrash('renderer', `renderer gone: ${reason}`);
 			}
-		}));
+		});
+		// Keep the application alive while the dsh window exists, even after all IDE windows closed.
+		this.windowKeepAlive.value = this.lifecycleMainService.registerKeepAlive();
 		this.window.sendTheme(this.context.theme === 'dark' || this.context.theme === 'hc');
 		return this.window;
 	}
@@ -508,7 +532,10 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 		this.fail(new Error(this.lastError ?? 'dsh Agent Host is unavailable'));
 	}
 
-	private async stopHost(): Promise<void> {
+	private stopHost(): Promise<void> {
+		if (this.hostStopPromise) {
+			return this.hostStopPromise;
+		}
 		const host = this.host;
 		this.logService.info(`[dshAgent] stopHost: pid=${host?.pid ?? 'none'}`);
 		this.host = undefined;
@@ -517,13 +544,18 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 		this.status = DshAgentStatus.Stopped;
 		this.protocolError = undefined;
 		if (!host) {
-			return;
+			return Promise.resolve();
 		}
-		try {
-			await host.stop();
-		} catch (error) {
-			this.logService.error('[dshAgent] could not stop the Host cleanly', error);
-		}
+		this.hostStopPromise = (async () => {
+			try {
+				await host.stop();
+			} catch (error) {
+				this.logService.error('[dshAgent] could not stop the Host cleanly', error);
+			} finally {
+				this.hostStopPromise = undefined;
+			}
+		})();
+		return this.hostStopPromise;
 	}
 
 	private shutdown(): Promise<void> {
@@ -534,6 +566,8 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 			this.protocolRegistration?.dispose();
 			this.session = undefined;
 			this.window = undefined;
+			this.windowDisposable.clear();
+			this.windowKeepAlive.clear();
 		})();
 		return this.stopPromise;
 	}
@@ -792,6 +826,23 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 		return this.settings().requireTrustedWorkspace;
 	}
 
+	private closeBehavior(): DshAgentWindowCloseBehavior {
+		return resolveDshAgentWindowCloseBehavior(this.configurationService.getValue(DSH_AGENT_WINDOW_CLOSE_BEHAVIOR_SETTING));
+	}
+
+	private handleWindowDestroyed(): void {
+		this.window = undefined;
+		this.windowDisposable.clear();
+		this._onDidCloseWindow.fire();
+		if (!this.quitting) {
+			this.windowOpenedAt = undefined;
+		}
+		// Always stop the Host with the window, even during shutdown.
+		void this.stopHost();
+		// Release the keep-alive last so the Host stop is initiated before the app can shut down.
+		this.windowKeepAlive.clear();
+	}
+
 	// #endregion
 
 	/** Test hook: the disabled-plugin allowlist enforced on the managed profile. */
@@ -800,6 +851,7 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 	}
 
 	override dispose(): void {
+		void this.stopHost();
 		for (const channel of this.ipcHandlers) {
 			try {
 				ipcMain.removeHandler(channel);
