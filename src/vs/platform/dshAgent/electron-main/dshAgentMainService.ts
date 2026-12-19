@@ -101,7 +101,6 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 	private quitting = false;
 	private hostStopPromise: Promise<void> | undefined;
 	private windowOpenedAt: number | undefined;
-	private startingWorkspace: string | undefined;
 	private prewarmAttempted = false;
 	private readonly ipcHandlers: string[] = [];
 
@@ -183,25 +182,18 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 		if (decision === 'untrusted') {
 			throw new Error(localize('dshAgent.untrusted', "Open the folder and trust it before starting dsh Agent."));
 		}
-		const currentWorkspace = this.context.workspaceFolders[0];
-		const activeWorkspace = this.hostReady ? this.hostWorkspace : this.startPromise ? this.startingWorkspace : undefined;
-		const workspaceChanged = activeWorkspace !== undefined && activeWorkspace !== currentWorkspace;
 		const window = this.ensureWindow();
-		window.show();
-		if (this.hostReady && !workspaceChanged) {
+		if (this.hostReady) {
+			// dsh supports multiple Workspaces in one Host: each Session carries
+			// its own cwd, so switching the IDE workspace just updates the context
+			// and lets the dsh UI open the matching Workspace. Do not restart the
+			// Host or reload the window for a workspace change.
+			window.show();
 			if (!window.hasLoaded()) {
 				await window.load();
 			}
+			window.sendContext(this.context);
 			return;
-		}
-		if (workspaceChanged) {
-			// v1 hosts one workspace per session; switching folders starts a fresh
-			// Host so tools and relative paths use the new root. A background
-			// prewarm for the previous workspace is awaited before replacement.
-			if (this.startPromise) {
-				await this.startPromise.catch(() => undefined);
-			}
-			await this.stopHost();
 		}
 		try {
 			const startedAt = Date.now();
@@ -210,6 +202,7 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 			// the Host is authenticated.
 			const startPromise = this.startHost();
 			const loadingPromise = window.hasLoaded() ? Promise.resolve() : window.load();
+			window.show();
 			await Promise.all([startPromise, loadingPromise]);
 			await this.reloadWindow();
 			this.windowOpenedAt ??= startedAt;
@@ -231,7 +224,7 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 	async switchToIde(workingDirectory?: unknown): Promise<boolean> {
 		const targetDirectory = isSafeBridgePath(workingDirectory)
 			? workingDirectory
-			: (this.hostWorkspace ?? this.context.workspaceFolders[0]);
+			: (this.context.workspaceFolders[0] ?? this.hostWorkspace);
 		if (targetDirectory) {
 			const targetUri = URI.file(targetDirectory);
 			const matching = this.windowsMainService.getWindows().find(candidate =>
@@ -505,10 +498,8 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 		if (this.startPromise) {
 			return this.startPromise;
 		}
-		this.startingWorkspace = this.context.workspaceFolders[0];
 		this.startPromise = this.startHostOnce().finally(() => {
 			this.startPromise = undefined;
-			this.startingWorkspace = undefined;
 		});
 		return this.startPromise;
 	}

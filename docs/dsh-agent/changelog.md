@@ -4,6 +4,32 @@ This file records changes to the dsh Agent integration. Code changes follow the
 repository's `test-workbench_change` marker convention; this file is the
 human-readable counterpart.
 
+## 2026-12-19 — Refine the dsh header switch-to-IDE button
+
+- The switch-to-IDE button is now only rendered on conversation pages and is
+  hidden on plugins, marketplace and other main panels.
+- It shows only the editor icon by default and expands to reveal the label on
+  hover/focus.
+- Renamed the label from "打开 IDE" to "切换IDE模式" (English: "Switch to IDE").
+
+## 2026-12-19 — Switch dsh workspaces without restarting the Host
+
+- dsh supports multiple Workspaces in one Host and each Session carries its own
+  cwd, so switching the IDE workspace no longer restarts the Host or reloads
+  the dsh window. The new workspace folder is pushed as context and the dsh UI
+  opens the matching Workspace in place.
+- The `switchToIde` fallback directory now prefers the current IDE workspace
+  context over the Host's initial process cwd.
+
+## 2026-12-18 — Add the IDE workspace on the dsh side
+
+- When switching from the IDE to the dsh window, `dsh-client-tscode` now
+  registers the IDE's workspace folder through the dsh Workspaces controller
+  (`workspaces.create({ path })`), so the same workspace appears in the dsh
+  sidebar. When the dsh client is not already on that workspace, it opens the
+  workspace (`uiWorkspace.openWorkspace`); an already matching workspace/session
+  is left untouched.
+
 ## 2026-12-18 — Configurable dsh -> IDE window behavior
 
 - Added `tscode.agentWindowSwitchToIdeBehavior` (`reload` | `newWindow`,

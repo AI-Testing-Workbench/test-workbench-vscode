@@ -8,8 +8,12 @@
 // 1. Route workspace file-link clicks to the IDE instead of dsh's sidebar.
 // 2. Publish IDE context (workspace root, active file, selection) as a DOM
 //    event so dsh UI plugins can consume it without another IPC surface.
+//    Also register the IDE workspace folder as a dsh Workspace and open it
+//    when switching over from the IDE.
 // 3. Mirror the IDE theme on <html data-tscode-theme> for host-specific CSS.
-// 4. Add a "Switch to IDE" entry in the dsh header and shell overlay.
+// 4. Add a "Switch to IDE" entry in the dsh conversation header (and a
+//    top-right fallback for session pages without header utilities), hidden on
+//    non-conversation pages.
 //
 // The preload also installs a click fallback so the integration still works
 // when the user has not installed this plugin into their dsh profile.
@@ -25,10 +29,14 @@ window.__ModuleLoader__.load({ id: 'dsh-client-tscode', factory: (require) => {
   let context
   let clientCtx
   let disposers = []
+  let ensuredWorkspacePath
+  let ensureWorkspaceInFlight = false
+  let ensureWorkspaceTimer
+  let workspaceSelectionToken = 0
+  let workspaceSelectionTimer
 
   const LABELS = {
-    switchToIde: { en: 'Open IDE', zh: '打开 IDE' },
-    switchToIdeTitle: { en: 'Switch back to the IDE window', zh: '切换到 IDE 窗口' },
+    switchToIde: { en: 'Switch to IDE', zh: '切换IDE模式' },
   }
 
   const EDITOR_ICON_SVG = `<svg width="1024" height="1024" viewBox="220 280 600 480" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -163,6 +171,89 @@ window.__ModuleLoader__.load({ id: 'dsh-client-tscode', factory: (require) => {
     Promise.resolve(bridge.openFile({ path })).catch(() => undefined)
   }
 
+  function normalizeDirectory(path) {
+    return typeof path === 'string' ? path.replace(/\\/g, '/').replace(/\/+$/, '') : ''
+  }
+
+  function currentSessionCwd() {
+    try {
+      const sessionList = readServiceSnapshot('sessions')
+      const rows = sessionList && sessionList.byId ? Object.values(sessionList.byId) : []
+      const current = rows.find(row => row && row.retainedBy && (row.retainedBy.mainView ?? 0) > 0)
+      return current && typeof current.cwd === 'string' && current.cwd.length > 0 ? current.cwd : undefined
+    } catch (_error) {
+      return undefined
+    }
+  }
+
+  function enforceWorkspaceSelection(workspace) {
+    if (workspaceSelectionTimer) {
+      clearTimeout(workspaceSelectionTimer)
+      workspaceSelectionTimer = undefined
+    }
+    const token = ++workspaceSelectionToken
+    const startedAt = Date.now()
+    const targetPath = normalizeDirectory(workspace.path)
+    const attemptOpen = function () {
+      if (token !== workspaceSelectionToken) return
+      const currentCwd = currentSessionCwd()
+      const matched = Boolean(currentCwd && normalizeDirectory(currentCwd) === targetPath)
+      const elapsed = Date.now() - startedAt
+      if (!matched) {
+        const uiWorkspace = clientCtx && typeof clientCtx.get === 'function' ? clientCtx.get('uiWorkspace') : undefined
+        if (uiWorkspace && typeof uiWorkspace.openWorkspace === 'function') {
+          Promise.resolve(uiWorkspace.openWorkspace(workspace.workspaceId)).catch(function () { /* workspace is still registered */ })
+        }
+      }
+      // Keep watching briefly: the dsh UI may restore its previous selection
+      // after our first openWorkspace call, which would override the target.
+      if (elapsed < 6000 && (!matched || elapsed < 3000)) {
+        workspaceSelectionTimer = setTimeout(attemptOpen, 300)
+      } else {
+        workspaceSelectionTimer = undefined
+      }
+    }
+    attemptOpen()
+  }
+
+  function ensureDshWorkspace(attempt = 0) {
+    const target = context && Array.isArray(context.workspaceFolders) && typeof context.workspaceFolders[0] === 'string' && context.workspaceFolders[0].length > 0
+      ? context.workspaceFolders[0]
+      : undefined
+    if (!target) return
+    if (ensuredWorkspacePath && normalizeDirectory(ensuredWorkspacePath) === normalizeDirectory(target)) return
+    if (ensureWorkspaceInFlight) return
+    const workspaces = clientCtx && typeof clientCtx.get === 'function' ? clientCtx.get('workspaces') : undefined
+    if (!workspaces || typeof workspaces.create !== 'function') {
+      if (attempt < 20 && !ensureWorkspaceTimer) {
+        ensureWorkspaceTimer = setTimeout(function () {
+          ensureWorkspaceTimer = undefined
+          ensureDshWorkspace(attempt + 1)
+        }, 250)
+      }
+      return
+    }
+    ensureWorkspaceInFlight = true
+    Promise.resolve(workspaces.create({ path: target })).then(function (workspace) {
+      ensuredWorkspacePath = target
+      if (!workspace || typeof workspace.path !== 'string' || typeof workspace.workspaceId !== 'string') return
+      enforceWorkspaceSelection(workspace)
+    }).catch(function () {
+      if (attempt < 5 && !ensureWorkspaceTimer) {
+        ensureWorkspaceTimer = setTimeout(function () {
+          ensureWorkspaceTimer = undefined
+          ensureDshWorkspace(attempt + 1)
+        }, 500)
+      }
+    }).finally(function () {
+      ensureWorkspaceInFlight = false
+      const latest = context && Array.isArray(context.workspaceFolders) && typeof context.workspaceFolders[0] === 'string' ? context.workspaceFolders[0] : undefined
+      if (latest && (!ensuredWorkspacePath || normalizeDirectory(latest) !== normalizeDirectory(ensuredWorkspacePath))) {
+        ensureDshWorkspace()
+      }
+    })
+  }
+
   function publish(next) {
     context = next
     try {
@@ -171,6 +262,7 @@ window.__ModuleLoader__.load({ id: 'dsh-client-tscode', factory: (require) => {
     if (next && typeof next.theme === 'string') {
       document.documentElement.setAttribute('data-tscode-theme', next.theme)
     }
+    ensureDshWorkspace()
   }
 
   function arm() {
@@ -185,6 +277,12 @@ window.__ModuleLoader__.load({ id: 'dsh-client-tscode', factory: (require) => {
   }
 
   function disarm() {
+    ensureWorkspaceTimer = undefined
+    if (workspaceSelectionTimer) {
+      clearTimeout(workspaceSelectionTimer)
+      workspaceSelectionTimer = undefined
+    }
+    workspaceSelectionToken++
     document.removeEventListener('click', onClick, true)
     for (const dispose of disposers) {
       try { dispose() } catch (_error) { /* already gone */ }
@@ -193,13 +291,16 @@ window.__ModuleLoader__.load({ id: 'dsh-client-tscode', factory: (require) => {
   }
 
   const STYLE_TEXT = `
-.tscode-switch-to-ide-button{box-sizing:border-box;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border:.5px solid var(--dsw-alias-border-l4, rgba(128,128,128,.35));border-radius:var(--dsw-radius-sm, 6px);background:transparent;color:var(--dsw-alias-label-primary, inherit);font-family:var(--dsw-font-family, inherit);font-size:11px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer}
-.tscode-switch-to-ide-button:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.12))}
+.tscode-switch-to-ide-button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:0;height:24px;min-width:24px;padding:0 4px;border:.5px solid var(--dsw-alias-border-l4, rgba(128,128,128,.35));border-radius:var(--dsw-radius-sm, 6px);background:transparent;color:var(--dsw-alias-label-primary, inherit);font-family:var(--dsw-font-family, inherit);font-size:11px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer;overflow:hidden;transition:padding .15s ease,gap .15s ease,background .12s ease}
+.tscode-switch-to-ide-button:hover:not(:disabled),.tscode-switch-to-ide-button:focus-visible:not(:disabled){gap:5px;padding:0 8px;background:var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.12))}
 .tscode-switch-to-ide-button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary, #4d6bfe);outline-offset:2px}
 .tscode-switch-to-ide-button:disabled{opacity:.55;cursor:default}
 .tscode-switch-to-ide-icon{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px}
 .tscode-switch-to-ide-icon-img{width:16px;height:16px;object-fit:contain;display:block}
+.tscode-switch-to-ide-label{display:inline-block;max-width:0;opacity:0;overflow:hidden;white-space:nowrap;transition:max-width .18s ease,opacity .12s ease}
+.tscode-switch-to-ide-button:hover .tscode-switch-to-ide-label,.tscode-switch-to-ide-button:focus-visible .tscode-switch-to-ide-label{max-width:140px;opacity:1}
 .tscode-switch-to-ide-overlay{position:fixed;top:8px;right:44px;z-index:40;display:flex;align-items:center;pointer-events:auto;-webkit-app-region:no-drag}
+html:not(:has([data-slot="main.conversation"])) .tscode-switch-to-ide-overlay{display:none}
 html:has([data-slot="conversation.session.header.utilities"]) .tscode-switch-to-ide-overlay{display:none}
 `
 
@@ -211,19 +312,18 @@ html:has([data-slot="conversation.session.header.utilities"]) .tscode-switch-to-
       setBusy(true)
       Promise.resolve(activeBridge.switchToIde(currentWorkingDirectory())).catch(function () { /* keep the current window usable */ }).finally(function () { setBusy(false) })
     }, [busy])
-    const title = translate('switchToIdeTitle')
+    const label = translate('switchToIde')
     return h('button', {
       type: 'button',
       className: 'tscode-switch-to-ide-button',
-      title,
-      'aria-label': title,
+      'aria-label': label,
       disabled: busy,
       onClick: onSwitch,
     },
       h('span', { className: 'tscode-switch-to-ide-icon', 'aria-hidden': 'true' },
         h('img', { className: 'tscode-switch-to-ide-icon-img', src: EDITOR_ICON_URL, alt: '', draggable: false })
       ),
-      translate('switchToIde')
+      h('span', { className: 'tscode-switch-to-ide-label' }, label)
     )
   }
 
