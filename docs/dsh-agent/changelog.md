@@ -4,6 +4,11 @@ This file records changes to the dsh Agent integration. Code changes follow the
 repository's `test-workbench_change` marker convention; this file is the
 human-readable counterpart.
 
+## 2026-12-19 — Hide the dsh document title in the native title bar
+
+- Prevent `page-title-updated` from mirroring the dsh page title
+  ("DeepSeek Harness") into the BrowserWindow title bar.
+
 ## 2026-12-19 — Refine the dsh header switch-to-IDE button
 
 - The switch-to-IDE button is now only rendered on conversation pages and is

@@ -48,7 +48,7 @@ export class DshAgentWindow extends Disposable {
 			minWidth: 720,
 			minHeight: 520,
 			show: false,
-			title: 'dsh Agent',
+			title: '',
 			backgroundColor: dark ? '#1b1b1c' : '#f9fafb',
 			autoHideMenuBar: true,
 			webPreferences: {
@@ -84,6 +84,13 @@ export class DshAgentWindow extends Disposable {
 					this.browserWindow.destroy();
 				}
 			}
+		});
+
+		// The dsh web page sets its own document title ("DeepSeek Harness");
+		// keep the native title bar clean instead of mirroring it.
+		this.browserWindow.on('page-title-updated', event => {
+			event.preventDefault();
+			this.browserWindow.setTitle('TestAgent');
 		});
 
 		const webContents = this.browserWindow.webContents;
