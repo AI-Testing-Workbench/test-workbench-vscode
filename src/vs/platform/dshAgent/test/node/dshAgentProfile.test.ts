@@ -44,6 +44,7 @@ suite('dsh Agent profile', () => {
 			assert.ok(patch.includes('tscode dsh-agent managed'));
 			assert.ok(patch.includes('- id: ui-cua\n  disabled: true'));
 			assert.ok(patch.includes('- id: cua-runtime\n  disabled: true'));
+			assert.ok(patch.includes('- id: ui-settings-models\n  config:\n    credentialOnboarding: false'));
 			const info = JSON.parse(await readFile(join(paths.dshHome, 'tscode-agent-profile.json'), 'utf8'));
 			assert.strictEqual(info.format, 1);
 			assert.deepStrictEqual(info.disabledPlugins, [...DSH_AGENT_DISABLED_PLUGINS]);
@@ -167,6 +168,7 @@ suite('dsh Agent profile', () => {
 			assert.ok(!patch.includes('plugin-manager'));
 			assert.ok(patch.includes('- id: ui-cua\n  disabled: true'));
 			assert.ok(patch.includes('- id: cua-runtime\n  disabled: true'));
+			assert.ok(patch.includes('- id: ui-settings-models\n  config:\n    credentialOnboarding: false'));
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}

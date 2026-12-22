@@ -199,12 +199,14 @@ function createProfileInfo(paths: IDshAgentPaths): IDshAgentProfileInfo {
 	};
 }
 
-/** Return the managed patch block, or an empty string when nothing is disabled. */
+/** Return the managed patch block for disabled plugins and the TestAgent login policy. */
 export function renderManagedPatchBlock(disabledPlugins: readonly string[] = DSH_AGENT_DISABLED_PLUGINS): string {
-	if (disabledPlugins.length === 0) {
-		return '';
-	}
-	const rows = disabledPlugins.map(id => `- id: ${id}\n  disabled: true`);
+	const rows = [
+		...disabledPlugins.map(id => `- id: ${id}\n  disabled: true`),
+		// test-workbench_change start - enterprise builds use TestAgent login instead of DeepSeek onboarding.
+		'- id: ui-settings-models\n  config:\n    credentialOnboarding: false'
+		// test-workbench_change end
+	];
 	return `${MANAGED_BEGIN}\n${rows.join('\n')}\n${MANAGED_END}\n`;
 }
 
