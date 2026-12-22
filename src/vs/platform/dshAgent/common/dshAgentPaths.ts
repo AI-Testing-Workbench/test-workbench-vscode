@@ -18,7 +18,7 @@ export interface IDshAgentPaths {
 	readonly dshEntry: string | undefined;
 	/** dsh command used when no entry point is bundled. */
 	readonly dshCommand: string | undefined;
-	/** Isolated dsh home (`~/.tscode-dsh` unless overridden). */
+	/** Isolated dsh home (`~/.testagent-dsh` unless overridden). */
 	readonly dshHome: string;
 	/** Directory for Host and proxy logs. */
 	readonly logDirectory: string;

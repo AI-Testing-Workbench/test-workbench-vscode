@@ -416,9 +416,13 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 				.pipe(replace('@@APPNAME@@', product.applicationName))
 				.pipe(replace('@@NAME@@', product.nameShort))
 				.pipe(rename('bin/code'));
+			// test-workbench_change start
+			const dshAgentShortcut = gulp.src('resources/darwin/bin/testagent-dsh.sh')
+				.pipe(rename('bin/testagent-dsh'));
+			// test-workbench_change end
 			const policyDest = gulp.src('.build/policies/darwin/**', { base: '.build/policies/darwin' })
 				.pipe(rename(f => f.dirname = `policies/${f.dirname}`));
-			all = es.merge(all, shortcut, policyDest);
+			all = es.merge(all, shortcut, dshAgentShortcut, policyDest); // test-workbench_change
 		}
 
 		const electronConfig = {
@@ -486,6 +490,12 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 					.pipe(rename(function (f) { f.basename = product.applicationName; f.extname = ''; })));
 			}
 
+			// test-workbench_change start
+			result = es.merge(result, gulp.src('resources/win32/bin/testagent-dsh.cmd', { base: 'resources/win32' }));
+			result = es.merge(result, gulp.src('resources/win32/bin/testagent-dsh.sh', { base: 'resources/win32' })
+				.pipe(rename(function (f) { f.basename = 'testagent-dsh'; f.extname = ''; })));
+			// test-workbench_change end
+
 			result = es.merge(result, gulp.src('resources/win32/VisualElementsManifest.xml', { base: 'resources/win32' })
 				.pipe(replace('@@VERSIONFOLDER@@', versionedResourcesFolder ? `${versionedResourcesFolder}\\` : ''))
 				.pipe(rename(product.nameShort + '.VisualElementsManifest.xml')));
@@ -515,6 +525,10 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 				.pipe(replace('@@PRODNAME@@', product.nameLong))
 				.pipe(replace('@@APPNAME@@', product.applicationName))
 				.pipe(rename('bin/' + product.applicationName)));
+			// test-workbench_change start
+			result = es.merge(result, gulp.src('resources/linux/bin/testagent-dsh.sh', { base: '.' })
+				.pipe(rename('bin/testagent-dsh')));
+			// test-workbench_change end
 		}
 
 		result = inlineMeta(result, {

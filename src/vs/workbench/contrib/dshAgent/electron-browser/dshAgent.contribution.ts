@@ -295,7 +295,7 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 		'dsh.agentWindow.dshHome': {
 			type: 'string',
 			default: '',
-			description: localize('dshAgent.dshHome', "Isolated DSH_HOME. Defaults to ~/.tscode-dsh."),
+			description: localize('dshAgent.dshHome', "Isolated DSH_HOME. Defaults to ~/.testagent-dsh."),
 			scope: ConfigurationScope.MACHINE
 		}
 	}

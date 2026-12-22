@@ -97,8 +97,8 @@ browser (`ui-sidebar-browser`) is not the agent browser tool.
 
 ## Data
 
-- `DSH_HOME=~/.tscode-dsh` is isolated from `~/.dsh`.
-- dsh writes its own credentials to `~/.tscode-dsh/.credentials.yaml` with mode
+- `DSH_HOME=~/.testagent-dsh` is isolated from `~/.dsh`.
+- dsh writes its own credentials to `~/.testagent-dsh/.credentials.yaml` with mode
   `0600`; the Agent integration does not copy them elsewhere. Migrating this
   store to VS Code SecretStorage / OS Keychain is a v1 gap (D5), tracked in
   `operations.md`.

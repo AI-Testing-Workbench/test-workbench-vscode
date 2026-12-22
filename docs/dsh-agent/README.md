@@ -11,7 +11,7 @@ the Trae Agent-window comparison and evolution plan, and
 
 - A dedicated `BrowserWindow` loading the dsh web frontend at `dsh-agent://app`.
 - An isolated Host child process: bundled Node 24.18.0 + pinned dsh runtime,
-  `DSH_HOME=~/.tscode-dsh`.
+  `DSH_HOME=~/.testagent-dsh`.
 - A custom protocol that serves the Host index and proxies HTTP (`/api`,
   `/plugins`, `/connect`) with an authority cookie that never reaches the page.
 - A WebSocket fence that rewrites `Origin` and injects the Host cookie for
@@ -57,13 +57,23 @@ The packaging path also installs the pnpm version pinned in
 plugin installs in a packaged build do not require a global pnpm. Development
 runs through a global `dsh` still use the caller's pnpm.
 
+## Standalone CLI
+
+Installed builds expose `testagent-dsh` on `PATH`; it runs the bundled Node
+and dsh runtime with `DSH_HOME` defaulting to `~/.testagent-dsh`. Windows adds
+the app `bin` directory through the Inno Setup `addtopath` task. macOS installs
+a `/usr/local/bin/testagent-dsh` symlink on first launch (asking for
+administrator privileges when needed, with `~/.local/bin` as the direct-link
+fallback); Linux links `/usr/local/bin` or `~/.local/bin`. The IDE Agent window
+and the standalone CLI share `~/.testagent-dsh`; set `DSH_HOME` to isolate a run.
+
 ## Architecture
 
 ```text
 tscode main process
 ├─ DshAgentMainService
 │  ├─ DshAgentHostProcess ──spawn──> node 24.18.0 dsh web --no-open --host 127.0.0.1 --port 0
-│  │                                  DSH_HOME=~/.tscode-dsh
+│  │                                  DSH_HOME=~/.testagent-dsh
 │  ├─ session(partition=persist:tscode-dsh-agent)
 │  │  ├─ protocol.handle('dsh-agent') ──HTTP proxy + CSP──> Host
 │  │  ├─ webRequest WS fence ──Origin/cookie injection──> Host /api/remote.mux

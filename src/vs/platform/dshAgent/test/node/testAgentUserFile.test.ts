@@ -98,7 +98,7 @@ suite('dsh Agent TestAgent user file', () => {
 			node: isWindows ? 'C:\\node\\node.exe' : '/node/bin/node',
 			dshEntry: '/r/dsh.js',
 			dshCommand: undefined,
-			dshHome: '/home/.tscode-dsh',
+			dshHome: '/home/.testagent-dsh',
 			logDirectory: '/logs',
 			profile: 'web',
 			webDist: undefined,
@@ -109,7 +109,7 @@ suite('dsh Agent TestAgent user file', () => {
 			{ PATH: '/usr/bin', TESTAGENT_USER_ID: 'stale' },
 			normalizeTestAgentUserPayload(user)
 		);
-		assert.strictEqual(environment.DSH_HOME, '/home/.tscode-dsh');
+		assert.strictEqual(environment.DSH_HOME, '/home/.testagent-dsh');
 		assert.strictEqual(environment.TESTAGENT_USER_ID, 'E12345');
 		assert.strictEqual(environment.TESTAGENT_USER_TOKEN, 'secret-token');
 		const cleared = createDshAgentHostEnvironment(paths, { PATH: '/usr/bin', TESTAGENT_USER_ID: 'stale' });

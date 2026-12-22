@@ -7,9 +7,9 @@
 | Host stdout/stderr (redacted) | tscode main log, `[dshAgent:host]` |
 | Renderer console / unhandled rejections | tscode main log, `[dshAgent:renderer]` |
 | Host crash reports | `<userData>/logs/dsh-agent/crash-*.json` (max 10) |
-| Profile facts | `~/.tscode-dsh/tscode-agent-profile.json` |
-| Managed dsh patch | `~/.tscode-dsh/cordis.patch.yml` |
-| dsh sessions | `~/.tscode-dsh/sessions/` |
+| Profile facts | `~/.testagent-dsh/tscode-agent-profile.json` |
+| Managed dsh patch | `~/.testagent-dsh/cordis.patch.yml` |
+| dsh sessions | `~/.testagent-dsh/sessions/` |
 
 Crash reports contain versions, exit code/signal, stderr tail, profile hash, and
 the workspace path. They never contain prompts, code, or file contents.
@@ -39,7 +39,7 @@ Electron 43.7.3 is not in its supported table.
 | --- | --- |
 | Host exits before ready | Start failure; window shows the error page |
 | Host exits while running | Up to 3 restarts with 500 ms → 8 s backoff |
-| 3 restarts exhausted | Safe mode: fresh `~/.tscode-dsh-safe` home, no user plugins |
+| 3 restarts exhausted | Safe mode: fresh `~/.testagent-dsh-safe` home, no user plugins |
 | Safe mode fails | `Failed` status, error page, crash report |
 | User quits tscode | `SIGTERM` to the process group, 10 s grace, then `SIGKILL` |
 
@@ -74,12 +74,12 @@ continues. Quitting the app joins Host shutdown through
 
 - Remote: set `dshAgent.killSwitch: true` in `product.json` for a release.
 - Local: `TSCODE_DSH_AGENT_DISABLED=1` or `dsh.agentWindow.enabled: false`.
-- Disabling keeps `~/.tscode-dsh` data; it only removes the entry point.
+- Disabling keeps `~/.testagent-dsh` data; it only removes the entry point.
 
 ## Uninstall / cleanup
 
 1. Disable the feature flag.
-2. Remove `~/.tscode-dsh` and `~/.tscode-dsh-safe` if the user wants session data
+2. Remove `~/.testagent-dsh` and `~/.testagent-dsh-safe` if the user wants session data
    removed. `removeDshAgentProfileFiles` in `dshAgentProfile.ts` removes only the
    managed patch block and marker.
 3. Remove `<userData>/logs/dsh-agent`.

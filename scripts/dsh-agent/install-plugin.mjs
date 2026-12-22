@@ -9,7 +9,7 @@
 // The preload fallback keeps file links working without this step; installing
 // the plugin adds context events and theme attributes for dsh UI extensions.
 //
-// Usage: node scripts/dsh-agent/install-plugin.mjs [--profile web] [--home ~/.tscode-dsh]
+// Usage: node scripts/dsh-agent/install-plugin.mjs [--profile web] [--home ~/.testagent-dsh]
 
 import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
@@ -23,7 +23,7 @@ const valueOf = flag => {
 	return index >= 0 ? args[index + 1] : undefined;
 };
 const profile = valueOf('--profile') ?? 'web';
-const home = resolve(valueOf('--home') ?? process.env.TSCODE_DSH_AGENT_HOME ?? join(homedir(), '.tscode-dsh'));
+const home = resolve(valueOf('--home') ?? process.env.TSCODE_DSH_AGENT_HOME ?? join(homedir(), '.testagent-dsh'));
 const plugin = resolve(valueOf('--plugin') ?? join(root, 'resources', 'dsh-agent', 'plugin', 'dsh-client-tscode'));
 
 const child = spawn('dsh', ['plugin', '--profile', profile, 'add', plugin], {

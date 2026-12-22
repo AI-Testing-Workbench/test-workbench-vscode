@@ -7,12 +7,12 @@
 
 import assert from 'assert';
 import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
-import { tmpdir } from 'os';
+import { homedir, tmpdir } from 'os';
 import { join } from '../../../../base/common/path.js';
 import { isWindows } from '../../../../base/common/platform.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { DEFAULT_DSH_AGENT_WINDOW_SETTINGS } from '../../common/dshAgentPaths.js';
-import { createDshAgentHostEnvironment, normalizeDshAgentPath, resolveDshAgentPaths } from '../../node/dshAgentPaths.js';
+import { createDshAgentHostEnvironment, DSH_AGENT_HOME_DIRECTORY, normalizeDshAgentPath, resolveDshAgentPaths } from '../../node/dshAgentPaths.js';
 
 suite('dsh Agent paths', () => {
 
@@ -54,7 +54,7 @@ suite('dsh Agent paths', () => {
 		if (!isWindows) {
 			return;
 		}
-		assert.strictEqual(normalizeDshAgentPath('c:\\Users\\admin\\.tscode-dsh'), 'C:\\Users\\admin\\.tscode-dsh');
+		assert.strictEqual(normalizeDshAgentPath('c:\\Users\\admin\\.testagent-dsh'), 'C:\\Users\\admin\\.testagent-dsh');
 		assert.strictEqual(normalizeDshAgentPath('d:/workspace'), 'D:/workspace');
 		assert.strictEqual(normalizeDshAgentPath('C:\\already'), 'C:\\already');
 		assert.strictEqual(normalizeDshAgentPath('\\\\server\\share'), '\\\\server\\share');
@@ -82,13 +82,13 @@ suite('dsh Agent paths', () => {
 			await writeFile(join(runtime, 'web', 'index.html'), '<html>');
 			const paths = resolveDshAgentPaths(root.toLowerCase(), join(root, 'user-data'), {
 				...DEFAULT_DSH_AGENT_WINDOW_SETTINGS,
-				dshHome: 'c:\\Users\\admin\\.tscode-dsh'
+				dshHome: 'c:\\Users\\admin\\.testagent-dsh'
 			});
 			assert.strictEqual(paths.runtimeRoot[0], 'C');
 			assert.strictEqual(paths.node[0], 'C');
 			assert.strictEqual(paths.dshEntry?.[0], 'C');
 			assert.strictEqual(paths.dshHome[0], 'C');
-			assert.strictEqual(paths.dshHome, 'C:\\Users\\admin\\.tscode-dsh');
+			assert.strictEqual(paths.dshHome, 'C:\\Users\\admin\\.testagent-dsh');
 		} finally {
 			if (savedNode === undefined) { delete process.env['TSCODE_DSH_AGENT_NODE']; } else { process.env['TSCODE_DSH_AGENT_NODE'] = savedNode; }
 			if (savedEntry === undefined) { delete process.env['TSCODE_DSH_AGENT_DSH_ENTRY']; } else { process.env['TSCODE_DSH_AGENT_DSH_ENTRY'] = savedEntry; }
@@ -102,16 +102,31 @@ suite('dsh Agent paths', () => {
 			node: isWindows ? 'C:\\node\\node.exe' : '/node/bin/node',
 			dshEntry: '/r/dsh.js',
 			dshCommand: undefined,
-			dshHome: '/home/.tscode-dsh',
+			dshHome: '/home/.testagent-dsh',
 			logDirectory: '/logs',
 			profile: 'web',
 			webDist: undefined,
 			runtimeVersion: '1'
 		};
 		const environment = createDshAgentHostEnvironment(paths, { PATH: '/usr/bin', ELECTRON_RUN_AS_NODE: '1', SECRET: 'kept' });
-		assert.strictEqual(environment.DSH_HOME, '/home/.tscode-dsh');
+		assert.strictEqual(environment.DSH_HOME, '/home/.testagent-dsh');
 		assert.strictEqual(environment.ELECTRON_RUN_AS_NODE, undefined);
 		assert.strictEqual(environment.SECRET, 'kept');
 		assert.ok(environment.PATH?.startsWith(isWindows ? 'C:\\node' : '/node/bin'));
 	});
+
+	test('defaults the isolated home to ~/.testagent-dsh', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'dsh-agent-default-home-'));
+		const savedHome = process.env['TSCODE_DSH_AGENT_HOME'];
+		delete process.env['TSCODE_DSH_AGENT_HOME'];
+		try {
+			const paths = resolveDshAgentPaths(root, join(root, 'user-data'), DEFAULT_DSH_AGENT_WINDOW_SETTINGS);
+			assert.strictEqual(paths.dshHome, normalizeDshAgentPath(join(homedir(), DSH_AGENT_HOME_DIRECTORY)));
+			assert.strictEqual(DSH_AGENT_HOME_DIRECTORY, '.testagent-dsh');
+		} finally {
+			if (savedHome === undefined) { delete process.env['TSCODE_DSH_AGENT_HOME']; } else { process.env['TSCODE_DSH_AGENT_HOME'] = savedHome; }
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+
 });

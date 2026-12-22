@@ -28,6 +28,9 @@ export function normalizeDshAgentPath(path: string): string {
 	return path[0].toUpperCase() + path.slice(1);
 }
 
+/** Default isolated DSH_HOME name under the user's home directory. */
+export const DSH_AGENT_HOME_DIRECTORY = '.testagent-dsh'; // test-workbench_change
+
 /**
  * Resolve every path the Agent needs.
  * The runtime is always `<appRoot>/resources/dsh-agent`; the same layout works
@@ -50,7 +53,7 @@ export function resolveDshAgentPaths(appRoot: string, userDataPath: string, sett
 	const command = globalEntry ? undefined : findExecutable('dsh');
 	const dshCommand = command === undefined ? undefined : normalizeDshAgentPath(command);
 
-	const dshHome = normalizeDshAgentPath(resolve(settings.dshHome ?? process.env['TSCODE_DSH_AGENT_HOME'] ?? join(homedir(), '.tscode-dsh')));
+	const dshHome = normalizeDshAgentPath(resolve(settings.dshHome ?? process.env['TSCODE_DSH_AGENT_HOME'] ?? join(homedir(), DSH_AGENT_HOME_DIRECTORY)));
 	const logDirectory = normalizeDshAgentPath(join(userDataPath, 'logs', DSH_AGENT_LOG_DIRECTORY));
 
 	return {
@@ -140,3 +143,4 @@ export function createDshAgentHostEnvironment(paths: IDshAgentPaths, base: NodeJ
 	// test-workbench_change end
 	return environment;
 }
+

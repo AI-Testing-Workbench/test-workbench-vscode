@@ -36,7 +36,7 @@ tscode Electron App
 │   └─ preload：boot 注入 + tscode 桥接
 ├─ dsh Host 子进程（独立 Node 24.18.0）
 │   ├─ dsh-desktop-host / dsh web
-│   ├─ DSH_HOME=~/.tscode-dsh
+│   ├─ DSH_HOME=~/.testagent-dsh
 │   └─ 独立 profile + 插件
 └─ 自定义协议 dsh-agent:// + HTTP/WebSocket 代理
 ```
@@ -51,7 +51,7 @@ tscode Electron App
 | Host 启动器 | dsh-desktop-host（生产）/ dsh web（开发） | desktop-host 提供 ready/injections/profile |
 | 通信 | 自定义协议 + HTTP/WebSocket 代理 | 避免 token 暴露，控制认证与 CSP |
 | IDE 集成 | dsh 客户端插件 + preload 白名单 API | 保持「一切皆插件」 |
-| 数据目录 | `~/.tscode-dsh` | 与 dsh Desktop 的 `~/.dsh` 隔离 |
+| 数据目录 | `~/.testagent-dsh` | 与 dsh Desktop 的 `~/.dsh` 隔离 |
 
 ### 0.3 不在 v1 范围
 
@@ -102,7 +102,7 @@ tscode Electron App
 | --- | --- | --- |
 | A1 固定 dsh 版本与构建 | 可复现的 dsh runtime tarball | 3d |
 | A2 独立 Node 24.18.0 runtime 打包 | 每平台 Node runtime | 2d |
-| A3 DSH_HOME 与 profile 初始化 | `~/.tscode-dsh` + 默认 profile | 3d |
+| A3 DSH_HOME 与 profile 初始化 | `~/.testagent-dsh` + 默认 profile | 3d |
 | A4 Host 启动器封装 | spawn、ready、fatal、shutdown | 5d |
 | A5 进程监督与重启 | 重试、退避、安全模式 | 4d |
 | A6 原生依赖验证 | koffi / node-pty / sharp / flock | 3d |
@@ -409,7 +409,7 @@ agent 侧 `plugin_manager` 工具每次调用都要求显式的 `danger-full-acc
 
 ### 6.4 数据与隐私
 
-- `DSH_HOME=~/.tscode-dsh`
+- `DSH_HOME=~/.testagent-dsh`
 - 密钥存 OS Keychain / VS Code SecretStorage
 - 遥测不含 prompt、代码、文件内容
 - 日志脱敏
@@ -585,7 +585,7 @@ resources/dsh-agent/
 | 计划项 | 实现位置 |
 | --- | --- |
 | A1–A4、A7 | `src/vs/platform/dshAgent/node/dshAgentHost.ts`、`dshAgentPaths.ts`、`dshAgentProfile.ts`、`dshAgentDiagnostics.ts` |
-| A5 | 退避重启（500ms→8s，最多 3 次）、安全模式（`~/.tscode-dsh-safe`）、`killSync` 退出保护 |
+| A5 | 退避重启（500ms→8s，最多 3 次）、安全模式（`~/.testagent-dsh-safe`）、`killSync` 退出保护 |
 | A6 | 依赖清单与平台说明见 `resources/dsh-agent/README.md`；原生依赖实际调用待带密钥 E2E |
 | B1–B8 | `electron-main/dshAgentWindow.ts`、`dshAgentMainService.ts`、`dshAgentProtocol.ts`、`node/dshAgentProxy.ts`、`electron-browser/dshAgentPreload.ts` |
 | C1–C7 | preload 白名单、IPC 校验、`resources/dsh-agent/plugin/dsh-client-tscode`、IDE 命令/快捷键/菜单、上下文与失败降级 |
@@ -1034,7 +1034,7 @@ staging 脚本：`scripts/dsh-agent/prepare-runtime.mjs`
 - `dsh-plugin-offline` 按 `resources/dsh-agent/builtin-plugins.json` 记录的
   上游仓库、版本与 commit vendor 到同一目录，更新用
   `node scripts/dsh-agent/sync-builtin-plugins.mjs`；
-- 启动时 `dshAgentProfile` 把两者链接进 `~/.tscode-dsh/profiles/<profile>/node_modules`
+- 启动时 `dshAgentProfile` 把两者链接进 `~/.testagent-dsh/profiles/<profile>/node_modules`
   并追加到 `dsh.profile.bundles`，不经过 pnpm，也不产生 profile `dependencies`；
 - `prepare-runtime.mjs --check` 校验内置插件的版本、bundle patch、main/client 入口。
 

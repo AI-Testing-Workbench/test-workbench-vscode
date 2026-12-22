@@ -62,6 +62,7 @@ import { DSH_AGENT_DISABLED_PLUGINS, IDshAgentProfileInfo, prepareDshAgentProfil
 import { installDshAgentProtocol, IDshAgentProtocolTarget } from './dshAgentProtocol.js';
 import { createProxyTarget, IDshAgentProxyTarget } from '../node/dshAgentProxy.js';
 import { DshAgentWindow } from './dshAgentWindow.js';
+import { installDshAgentCli } from '../node/dshAgentCli.js'; // test-workbench_change
 import { // test-workbench_change start
 	clearTestAgentUserFile,
 	normalizeTestAgentUserPayload,
@@ -144,6 +145,19 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 
 		this.registerIpcHandlers();
 		this.installAbruptExitGuards();
+		// test-workbench_change start - expose the bundled standalone dsh CLI on PATH.
+		void installDshAgentCli({
+			appRoot: this.environmentMainService.appRoot,
+			userDataPath: this.environmentMainService.userDataPath,
+			log: message => this.logService.warn(`[dshAgent] ${message}`)
+		}).then(result => {
+			if (result === 'installed') {
+				this.logService.info('[dshAgent] installed testagent-dsh CLI command');
+			}
+		}).catch(error => {
+			this.logService.warn('[dshAgent] could not install testagent-dsh CLI command', error);
+		});
+		// test-workbench_change end
 	}
 
 	// #region IDshAgentProtocolTarget

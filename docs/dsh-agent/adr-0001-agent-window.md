@@ -27,7 +27,7 @@ and host the dsh web frontend in a **dedicated BrowserWindow** inside tscode.
 
 - The window uses the custom standard scheme `dsh-agent://app`.
 - The Host runs `dsh web --no-open --host 127.0.0.1 --port 0` with
-  `DSH_HOME=~/.tscode-dsh`.
+  `DSH_HOME=~/.testagent-dsh`.
 - The main process exchanges the one-time token for an authority cookie and
   proxies HTTP through `session.protocol.handle('dsh-agent')`.
 - The WebSocket mux connects directly to the loopback Host; a per-session
