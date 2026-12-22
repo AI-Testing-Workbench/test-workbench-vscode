@@ -115,6 +115,8 @@ export interface IDshAgentMainService {
 	getStatus(): Promise<IDshAgentStatusInfo>;
 	/** Latest IDE context pushed by the workbench. */
 	updateContext(context: unknown): Promise<void>;
+	/** Sync or clear the enterprise TestAgent user shared with dsh and other surfaces. */
+	syncTestAgentUser(user: unknown): Promise<boolean>; // test-workbench_change
 }
 
 /** Primary IDE context shared with the Agent frontend. */

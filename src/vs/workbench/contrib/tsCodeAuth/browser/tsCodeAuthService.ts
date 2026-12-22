@@ -11,9 +11,12 @@ import { IOpenerService } from '../../../../platform/opener/common/opener.js';
 import { IProductService } from '../../../../platform/product/common/productService.js'; // test-workbench_change
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js'; // test-workbench_change
 import { ITelemetryService } from '../../../../platform/telemetry/common/telemetry.js'; // test-workbench_change
+import { IMainProcessService } from '../../../../platform/ipc/common/mainProcessService.js'; // test-workbench_change
+import { DSH_AGENT_MAIN_CHANNEL } from '../../../../platform/dshAgent/common/dshAgent.js'; // test-workbench_change
 import {
 	ITsCodeAuthService,
 	ITsCodeTokenStore,
+	StoredToken, // test-workbench_change
 	TokenResponse,
 	TSCODE_BASE_URL,
 	TSCODE_GATEWAY_BASE_URL,
@@ -54,6 +57,7 @@ export class TsCodeAuthService extends Disposable implements ITsCodeAuthService 
 		@IProductService private readonly productService: IProductService, // test-workbench_change
 		@IStorageService private readonly storageService: IStorageService, // test-workbench_change
 		@ITelemetryService private readonly telemetryService: ITelemetryService, // test-workbench_change
+		@IMainProcessService private readonly mainProcessService: IMainProcessService, // test-workbench_change
 	) {
 		super();
 	}
@@ -64,6 +68,7 @@ export class TsCodeAuthService extends Disposable implements ITsCodeAuthService 
 			if (this.productService.tsCodeAuthMockEnabled) {
 				const mockToken = createMockToken();
 				await this.tokenStore.saveToken(mockToken);
+				this._syncTestAgentUser(mockToken); // test-workbench_change
 				this._syncEmployeeIdForUpdateService(mockToken.employeeId);
 				this.telemetryService.setCommonProperty('common.userId', mockToken.employeeId ?? '');
 				this.telemetryService.setCommonProperty('common.userName', mockToken.userName ?? '');
@@ -75,6 +80,7 @@ export class TsCodeAuthService extends Disposable implements ITsCodeAuthService 
 
 			const token = await this.tokenStore.getToken();
 			if (token) {
+				this._syncTestAgentUser(token); // test-workbench_change
 				this._syncEmployeeIdForUpdateService(token.employeeId); // test-workbench_change
 				this.telemetryService.setCommonProperty('common.userId', token.employeeId ?? ''); // test-workbench_change
 				this.telemetryService.setCommonProperty('common.userName', token.userName ?? ''); // test-workbench_change
@@ -128,6 +134,7 @@ export class TsCodeAuthService extends Disposable implements ITsCodeAuthService 
 			this._pollingTimer = setTimeout(async () => {
 				const mockToken = createMockToken(); // test-workbench_change
 				await this.tokenStore.saveToken(mockToken);
+				this._syncTestAgentUser(mockToken); // test-workbench_change
 				this._syncEmployeeIdForUpdateService(mockToken.employeeId); // test-workbench_change
 				this.telemetryService.setCommonProperty('common.userId', mockToken.employeeId ?? ''); // test-workbench_change
 				this.telemetryService.setCommonProperty('common.userName', mockToken.userName ?? ''); // test-workbench_change
@@ -148,6 +155,7 @@ export class TsCodeAuthService extends Disposable implements ITsCodeAuthService 
 						this.stopPolling();
 						// data.body 已经是 StoredToken 类型，可以直接使用
 						await this.tokenStore.saveToken(data.body);
+						this._syncTestAgentUser(data.body); // test-workbench_change
 						this._syncEmployeeIdForUpdateService(data.body.employeeId); // test-workbench_change
 						this._sendLoginTelemetry(data.body.employeeId, data.body.userName); // test-workbench_change
 						this.telemetryService.setCommonProperty('common.userId', data.body.employeeId ?? ''); // test-workbench_change
@@ -185,6 +193,16 @@ export class TsCodeAuthService extends Disposable implements ITsCodeAuthService 
 	}
 
 	// test-workbench_change start
+	private _syncTestAgentUser(token: StoredToken | undefined): void {
+		try {
+			this.mainProcessService.getChannel(DSH_AGENT_MAIN_CHANNEL)
+				.call('syncTestAgentUser', [token ?? null])
+				.catch(error => this.logService.warn('[TsCodeAuthService] failed to sync TestAgent user', error));
+		} catch (error) {
+			this.logService.warn('[TsCodeAuthService] failed to sync TestAgent user', error);
+		}
+	}
+
 	private _syncEmployeeIdForUpdateService(employeeId?: string): void {
 		if (employeeId) {
 			this.storageService.store(TSCODE_EMPLOYEE_ID_STORAGE_KEY, employeeId, StorageScope.APPLICATION, StorageTarget.MACHINE);
@@ -225,6 +243,7 @@ export class TsCodeAuthService extends Disposable implements ITsCodeAuthService 
 
 	async signOut(): Promise<void> { // test-workbench_change
 		await this.tokenStore.clearToken();
+		this._syncTestAgentUser(undefined); // test-workbench_change
 		this._clearEmployeeIdForUpdateService(); // test-workbench_change
 		this.telemetryService.setCommonProperty('common.userId', ''); // test-workbench_change
 		this.telemetryService.setCommonProperty('common.userName', ''); // test-workbench_change

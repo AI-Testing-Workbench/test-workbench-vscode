@@ -62,6 +62,13 @@ import { DSH_AGENT_DISABLED_PLUGINS, IDshAgentProfileInfo, prepareDshAgentProfil
 import { installDshAgentProtocol, IDshAgentProtocolTarget } from './dshAgentProtocol.js';
 import { createProxyTarget, IDshAgentProxyTarget } from '../node/dshAgentProxy.js';
 import { DshAgentWindow } from './dshAgentWindow.js';
+import { // test-workbench_change start
+	clearTestAgentUserFile,
+	normalizeTestAgentUserPayload,
+	readTestAgentUserFile,
+	writeTestAgentUserFile,
+	type TestAgentUserPayload
+} from '../node/testAgentUserFile.js'; // test-workbench_change end
 
 
 const MAX_RESTARTS = 3;
@@ -103,6 +110,7 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 	private windowOpenedAt: number | undefined;
 	private prewarmAttempted = false;
 	private readonly ipcHandlers: string[] = [];
+	private testAgentUser: TestAgentUserPayload | undefined; // test-workbench_change
 
 	constructor(
 		private readonly logService: ILogService,
@@ -306,6 +314,33 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 	async getStatus(): Promise<IDshAgentStatusInfo> {
 		return this.statusInfo();
 	}
+
+	/**
+	 * Persist or clear the TestAgent user shared with the dsh Host and other TestAgent surfaces.
+	 * @param user - normalized user payload, or null/undefined on sign-out.
+	 * @returns whether the payload was accepted.
+	 */
+	async syncTestAgentUser(user: unknown): Promise<boolean> { // test-workbench_change start
+		if (user === null || user === undefined) {
+			const previous = this.testAgentUser;
+			this.testAgentUser = undefined;
+			try {
+				await clearTestAgentUserFile();
+			} catch (error) {
+				this.testAgentUser = previous;
+				throw error;
+			}
+			return true;
+		}
+		const normalized = normalizeTestAgentUserPayload(user);
+		if (!normalized) {
+			this.logService.warn('[dshAgent] ignoring incomplete TestAgent user payload');
+			return false;
+		}
+		await writeTestAgentUserFile(normalized);
+		this.testAgentUser = normalized;
+		return true;
+	} // test-workbench_change end
 
 	async updateContext(value: unknown): Promise<void> {
 		const normalized = normalizeDshAgentContext(value, this.context);
@@ -517,12 +552,20 @@ export class DshAgentMainService extends Disposable implements IDshAgentMainServ
 		const prepared = await prepareDshAgentProfile(homePaths, this.logService);
 		this.profileInfo = prepared.info;
 
+		// test-workbench_change start - read the shared TestAgent user before spawning the Host.
+		if (this.testAgentUser === undefined) {
+			try {
+				this.testAgentUser = await readTestAgentUserFile();
+			} catch (error) {
+				this.logService.warn('[dshAgent] could not read the TestAgent user file', error);
+			}
+		}
 		const command = this.resolveHostCommand(paths);
 		const host = new DshAgentHostProcess({
 			command: command.command,
 			args: [...command.args, settings.profile || DSH_AGENT_DEFAULT_PROFILE, '--no-open', '--host', '127.0.0.1', '--port', '0'],
 			cwd: workspace ?? app.getPath('home'),
-			env: createDshAgentHostEnvironment(homePaths, process.env),
+			env: createDshAgentHostEnvironment(homePaths, process.env, this.testAgentUser), // test-workbench_change end
 			onLog: (level, message) => {
 				if (level === 'error') {
 					this.logService.error(`[dshAgent:host] ${message}`);

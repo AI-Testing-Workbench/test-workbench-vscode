@@ -11,6 +11,7 @@ import { delimiter, dirname, join, resolve } from '../../../base/common/path.js'
 import { isWindows } from '../../../base/common/platform.js';
 import { DSH_AGENT_LOG_DIRECTORY } from '../common/dshAgent.js';
 import { DEFAULT_DSH_AGENT_WINDOW_SETTINGS, IDshAgentPaths, IDshAgentWindowSettings } from '../common/dshAgentPaths.js';
+import { applyTestAgentUserEnvironment, type TestAgentUserPayload } from './testAgentUserFile.js'; // test-workbench_change
 
 /**
  * Windows filesystem paths ignore the drive-letter case, but Node module URLs
@@ -123,7 +124,7 @@ function resolveGlobalDsh(): string | undefined {
 }
 
 /** Environment passed to the Host process. */
-export function createDshAgentHostEnvironment(paths: IDshAgentPaths, base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function createDshAgentHostEnvironment(paths: IDshAgentPaths, base: NodeJS.ProcessEnv, testAgentUser?: TestAgentUserPayload): NodeJS.ProcessEnv {
 	const environment: NodeJS.ProcessEnv = {
 		...base,
 		DSH_HOME: paths.dshHome,
@@ -134,5 +135,8 @@ export function createDshAgentHostEnvironment(paths: IDshAgentPaths, base: NodeJ
 	const nodeDirectory = dirname(paths.node);
 	const inheritedPath = environment.PATH ?? '';
 	environment.PATH = inheritedPath.length > 0 ? `${nodeDirectory}${delimiter}${inheritedPath}` : nodeDirectory;
+	// test-workbench_change start - pass the logged-in TestAgent user to the dsh host.
+	applyTestAgentUserEnvironment(environment, testAgentUser);
+	// test-workbench_change end
 	return environment;
 }
