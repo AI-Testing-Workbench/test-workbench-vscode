@@ -16,7 +16,7 @@ suite('TsCode VS Code Marketplace helpers', () => {
 		assert.strictEqual(isVsCodeMarketplaceRawAssetUri('https://bpruitt-goddard.gallery.vsassets.io/_apis/public/gallery/publisher/bpruitt-goddard/extension/mermaid-markdown-syntax-highlighting/1.8.1/assetbyname/Microsoft.VisualStudio.Services.VSIXPackage'), true);
 		assert.strictEqual(isVsCodeMarketplaceRawAssetUri('https://ms-python.gallery.vsassets.io/_apis/public/gallery/publisher/ms-python/extension/python/2026.4.0/assetbyname'), true);
 		assert.strictEqual(isVsCodeMarketplaceRawAssetUri('https://oracle.gallerycdn.azure.cn/extensions/oracle/oracle-java/26.0.2/1787240625549'), true);
-		assert.strictEqual(isVsCodeMarketplaceRawAssetUri('https://tscode-vsx-registry.paasuat.cmbchina.cn/vscode/gallery/publishers/x/y/latest'), false);
+		assert.strictEqual(isVsCodeMarketplaceRawAssetUri('https://example.com/vscode/gallery/publishers/x/y/latest'), false);
 		assert.strictEqual(isVsCodeMarketplaceRawAssetUri(undefined), false);
 	});
 
