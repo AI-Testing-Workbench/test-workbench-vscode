@@ -10,7 +10,7 @@ else
 		APP_PATH="/usr/share/tscode"
 	fi
 fi
-RUNTIME="$APP_PATH/resources/dsh-agent"
+RUNTIME="$APP_PATH/resources/app/resources/dsh-agent"
 : "${DSH_HOME:=$HOME/.testagent-dsh}"
 export DSH_HOME
 exec "$RUNTIME/node/bin/node" "$RUNTIME/app/node_modules/@deepseek-ai/dsh/lib/bin.js" "$@"
