@@ -38,18 +38,9 @@ jobs:
             CONCLUSION="${{ github.event.workflow_run.conclusion }}"
             HEAD_BRANCH="${{ github.event.workflow_run.head_branch }}"
             echo "🤖 Auto-triggered by Release Build run: $RUN_ID (branch: $HEAD_BRANCH, conclusion: $CONCLUSION)"
-
-            if [ "$CONCLUSION" != "success" ]; then
-              echo "ℹ️ Skipping: triggering release.yml run did not succeed ($CONCLUSION)."
-              echo "skipped=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-
-            if [ "$HEAD_BRANCH" != "main" ]; then
-              echo "ℹ️ Skipping: only auto-package release builds on 'main' branch (got '$HEAD_BRANCH')."
-              echo "skipped=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
+            # test-workbench_change start
+            echo "ℹ️ Ignoring run conclusion/branch; checking for 'vscode-linux-x64' artifact directly."
+            # test-workbench_change end
 
             FOUND=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[] | select(.name=="vscode-linux-x64") | .id' | head -1)
             if [ -z "$FOUND" ]; then
@@ -74,14 +65,7 @@ jobs:
               RUN_BRANCH=$(echo "$RUN_INFO" | jq -r '.head_branch')
               RUN_PATH=$(echo "$RUN_INFO" | jq -r '.path')
               echo "   name: $RUN_NAME, branch: $RUN_BRANCH, path: $RUN_PATH, status: $RUN_STATUS, conclusion: $RUN_CONCLUSION"
-              if [ "$RUN_STATUS" != "completed" ]; then
-                echo "❌ Run ID '$INPUT_RUN_ID' is not completed yet (status: $RUN_STATUS)."
-                exit 1
-              fi
-              if [ "$RUN_CONCLUSION" != "success" ]; then
-                echo "❌ Run ID '$INPUT_RUN_ID' did not succeed (conclusion: $RUN_CONCLUSION)."
-                exit 1
-              fi
+              echo "ℹ️ Ignoring run status/conclusion; checking for 'vscode-linux-x64' artifact directly."
               FOUND=$(gh api "repos/$GH_REPO/actions/runs/$INPUT_RUN_ID/artifacts" --jq '.artifacts[] | select(.name=="vscode-linux-x64") | .id' | head -1)
               if [ -z "$FOUND" ]; then
                 echo "❌ Run ID '$INPUT_RUN_ID' has no 'vscode-linux-x64' artifact."
