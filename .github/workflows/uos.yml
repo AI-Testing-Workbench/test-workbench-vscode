@@ -7,6 +7,10 @@ on:
         description: 'Branch of release.yml to pull the linux artifact from'
         required: false
         default: 'main'
+      run_id: # test-workbench_change
+        description: 'Release Build 运行的 ID（指定后直接从该运行拉取 linux 产物，忽略 branch）' # test-workbench_change
+        required: false # test-workbench_change
+        default: '' # test-workbench_change
   workflow_run:
     workflows: ["Release Build"]
     types: [completed]
@@ -55,20 +59,54 @@ jobs:
             fi
             echo "✅ Found vscode-linux-x64 artifact in release.yml run: $RUN_ID"
           else
-            BRANCH="${{ github.event.inputs.branch || 'main' }}"
-            for candidate in $(gh run list --workflow release.yml --branch "$BRANCH" --status success --limit 20 --json databaseId --jq '.[].databaseId'); do
-              FOUND=$(gh api "repos/$GH_REPO/actions/runs/$candidate/artifacts" --jq '.artifacts[] | select(.name=="vscode-linux-x64") | .id' | head -1)
-              if [ -n "$FOUND" ]; then
-                RUN_ID="$candidate"
-                break
+            # test-workbench_change start
+            INPUT_RUN_ID="${{ github.event.inputs.run_id }}"
+            if [ -n "$INPUT_RUN_ID" ]; then
+              echo "📌 Using user-specified Release Build run ID: $INPUT_RUN_ID"
+              RUN_INFO=$(gh api "repos/$GH_REPO/actions/runs/$INPUT_RUN_ID" 2>/dev/null || echo "")
+              if [ -z "$RUN_INFO" ]; then
+                echo "❌ Run ID '$INPUT_RUN_ID' not found in $GH_REPO."
+                exit 1
               fi
-            done
-            if [ -z "$RUN_ID" ]; then
-              echo "❌ No recent successful release.yml run on branch '$BRANCH' contains the 'vscode-linux-x64' artifact."
-              echo "   Please run the Release Build workflow with platforms: linux or all first."
-              exit 1
+              RUN_STATUS=$(echo "$RUN_INFO" | jq -r '.status')
+              RUN_CONCLUSION=$(echo "$RUN_INFO" | jq -r '.conclusion')
+              RUN_NAME=$(echo "$RUN_INFO" | jq -r '.name')
+              RUN_BRANCH=$(echo "$RUN_INFO" | jq -r '.head_branch')
+              RUN_PATH=$(echo "$RUN_INFO" | jq -r '.path')
+              echo "   name: $RUN_NAME, branch: $RUN_BRANCH, path: $RUN_PATH, status: $RUN_STATUS, conclusion: $RUN_CONCLUSION"
+              if [ "$RUN_STATUS" != "completed" ]; then
+                echo "❌ Run ID '$INPUT_RUN_ID' is not completed yet (status: $RUN_STATUS)."
+                exit 1
+              fi
+              if [ "$RUN_CONCLUSION" != "success" ]; then
+                echo "❌ Run ID '$INPUT_RUN_ID' did not succeed (conclusion: $RUN_CONCLUSION)."
+                exit 1
+              fi
+              FOUND=$(gh api "repos/$GH_REPO/actions/runs/$INPUT_RUN_ID/artifacts" --jq '.artifacts[] | select(.name=="vscode-linux-x64") | .id' | head -1)
+              if [ -z "$FOUND" ]; then
+                echo "❌ Run ID '$INPUT_RUN_ID' has no 'vscode-linux-x64' artifact."
+                echo "   Please ensure this run is a Release Build with platforms including linux or all."
+                exit 1
+              fi
+              RUN_ID="$INPUT_RUN_ID"
+              echo "✅ Found vscode-linux-x64 artifact in specified Release Build run: $RUN_ID"
+            else
+              BRANCH="${{ github.event.inputs.branch || 'main' }}"
+              for candidate in $(gh run list --workflow release.yml --branch "$BRANCH" --status success --limit 20 --json databaseId --jq '.[].databaseId'); do
+                FOUND=$(gh api "repos/$GH_REPO/actions/runs/$candidate/artifacts" --jq '.artifacts[] | select(.name=="vscode-linux-x64") | .id' | head -1)
+                if [ -n "$FOUND" ]; then
+                  RUN_ID="$candidate"
+                  break
+                fi
+              done
+              if [ -z "$RUN_ID" ]; then
+                echo "❌ No recent successful release.yml run on branch '$BRANCH' contains the 'vscode-linux-x64' artifact."
+                echo "   Please run the Release Build workflow with platforms: linux or all first."
+                exit 1
+              fi
+              echo "✅ Found vscode-linux-x64 artifact in release.yml run: $RUN_ID"
             fi
-            echo "✅ Found vscode-linux-x64 artifact in release.yml run: $RUN_ID"
+            # test-workbench_change end
           fi
           echo "run-id=$RUN_ID" >> "$GITHUB_OUTPUT"
 
@@ -999,6 +1037,7 @@ jobs:
           echo "📊 BUILD SUMMARY"
           echo "=========================================="
           echo "Status: ${{ job.status }}"
+          echo "Source run-id: ${{ steps.find-artifact.outputs.run-id }}" # test-workbench_change
           echo "Version: ${VERSION:-1.116.0}"
           echo "Format: DEB (Debian 10)"
           echo ""
